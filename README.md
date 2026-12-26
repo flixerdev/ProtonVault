@@ -23,7 +23,7 @@ A native macOS configuration manager for Steam and [NotProton](https://github.co
 
 Found a setup that runs a game really well on your Mac? Now you can share it with other players directly through ProtonVault. Discover working configurations, compare hardware and reported FPS, find helpful mods and fixes, and import shared settings into your own presets. Just sign in with Steam.
 
-**[Try the Community Presets beta](https://github.com/flixerdev/ProtonVault/releases/tag/v1.1.0-beta.1)** — it’s still early, and feedback is very welcome.
+**[Try the Community Presets beta](https://github.com/flixerdev/ProtonVault/releases/tag/v1.1.0-beta.1)**: it’s still early, and feedback is very welcome.
 
 <p align="center">
   <img src="docs/images/community-preview.jpg" width="100%" alt="Community Presets browsing interface showing a shared Red Dead Redemption 2 configuration">
