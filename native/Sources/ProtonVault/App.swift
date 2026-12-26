@@ -2,9 +2,17 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
+final class VaultAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+}
+
 @main struct ProtonVaultApp: App {
+    @NSApplicationDelegateAdaptor(VaultAppDelegate.self) private var appDelegate
+    @StateObject private var menuRoute = VaultMenuRoute()
     var body: some Scene {
-        Window("ProtonVault", id: "main") { PolishedVaultView().frame(minWidth: 910, minHeight: 600) }
+        Window("ProtonVault", id: "main") { PolishedVaultView().environmentObject(menuRoute).frame(minWidth: 910, minHeight: 600) }
             .defaultSize(width: 1130, height: 735)
             .windowStyle(.hiddenTitleBar)
             .commands {
@@ -17,6 +25,12 @@ import UniformTypeIdentifiers
                     .disabled(Bundle.main.url(forResource: "LICENSE", withExtension: "txt") == nil)
                 }
             }
+        MenuBarExtra {
+            VaultStatusMenu().environmentObject(menuRoute)
+        } label: {
+            Image(nsImage: VaultStatusMenu.icon)
+                .accessibilityLabel("ProtonVault")
+        }.menuBarExtraStyle(.menu)
     }
 }
 struct VaultView: View {

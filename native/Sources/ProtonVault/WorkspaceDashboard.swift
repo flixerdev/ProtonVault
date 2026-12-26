@@ -11,20 +11,26 @@ struct DashboardGameCard: View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 0) {
                 ZStack(alignment: .bottomLeading) {
-                        AsyncSteamArt(appid: game.id, kind: .hero) {
-                            ZStack {
-                                Color.accentColor.opacity(0.18)
-                                GameArt(game: game, size: 44)
-                            }
+                    AsyncSteamArt(appid: game.id, kind: .hero) {
+                        ZStack {
+                            Color.accentColor.opacity(0.18)
+                            GameArt(game: game, size: 44)
                         }
-                        LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+                    }
+                    LinearGradient(stops: [
+                        .init(color: .clear, location: 0.18),
+                        .init(color: .black.opacity(0.20), location: 0.52),
+                        .init(color: .black.opacity(0.78), location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                    SteamGameTitle(game: game, height: 56, maxWidth: 260,
+                        fallbackFont: .system(size: 16, weight: .semibold), alignment: .bottomLeading)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 12)
                 }.aspectRatio(2.15, contentMode: .fit).clipped()
                 HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(game.name).font(.callout.weight(.semibold)).lineLimit(2).frame(height: 34, alignment: .topLeading)
-                        Text(count == 1 ? "1 saved preset" : "\(count) saved presets")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+                    Text(count == 1 ? "1 saved preset" : "\(count) saved presets")
+                        .font(.caption).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 }.padding(12)

@@ -119,3 +119,53 @@ enum SteamStore {
         return result
     }
 }
+
+// Public Steam Store search; no Steam account, API key, or ownership data is needed.
+extension SteamStore {
+    private struct SearchEnvelope: Decodable {
+        struct Item: Decodable { let type: String; let id: UInt32; let name: String }
+        let items: [Item]
+    }
+    private struct CatalogDetails: Decodable {
+        struct Info: Decodable { let name: String; let steam_appid: UInt32; let type: String }
+        let success: Bool
+        let data: Info?
+    }
+    static func catalogAppID(_ raw: String) -> String? {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if valid(value), let id = UInt32(value), id > 0 { return String(id) }
+        guard let url = URLComponents(string:value), url.scheme?.lowercased() == "https",
+              url.host?.lowercased() == "store.steampowered.com", url.user == nil, url.password == nil,
+              url.port == nil || url.port == 443 else { return nil }
+        let path = url.path.split(separator:"/")
+        guard path.count >= 2, path[0] == "app", valid(String(path[1])), let id = UInt32(path[1]), id > 0 else { return nil }
+        return String(id)
+    }
+    static func decodeCatalogSearch(_ data: Data) throws -> [Game] {
+        let items = try JSONDecoder().decode(SearchEnvelope.self,from:data).items
+        var seen = Set<UInt32>()
+        return items.compactMap { item in
+            let name = item.name.trimmingCharacters(in:.whitespacesAndNewlines)
+            guard item.type == "app", item.id > 0, !name.isEmpty, seen.insert(item.id).inserted else { return nil }
+            return Game(id:String(item.id),name:String(name.prefix(250)))
+        }
+    }
+    static func searchCatalog(_ raw: String) async throws -> [Game] {
+        let query = raw.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !query.isEmpty, query.count <= 250 else { return [] }
+        if let id = catalogAppID(query) {
+            var url = URLComponents(string:"https://store.steampowered.com/api/appdetails")!
+            url.queryItems = [.init(name:"appids",value:id),.init(name:"l",value:"english")]
+            let data = try await request(url.url!)
+            guard let result = try JSONDecoder().decode([String:CatalogDetails].self,from:data)[id],
+                  result.success, let info = result.data, String(info.steam_appid) == id,
+                  ["game","demo","mod"].contains(info.type), !info.name.isEmpty else { return [] }
+            return [Game(id:id,name:String(info.name.prefix(250)))]
+        }
+        guard query.count >= 2 else { return [] }
+        var url = URLComponents(string:"https://store.steampowered.com/api/storesearch/")!
+        url.queryItems = [.init(name:"term",value:query),.init(name:"l",value:"english"),
+                          .init(name:"cc",value:Locale.current.region?.identifier ?? "US")]
+        return try decodeCatalogSearch(await request(url.url!))
+    }
+}

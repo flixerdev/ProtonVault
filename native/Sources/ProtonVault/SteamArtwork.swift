@@ -4,7 +4,7 @@ import ImageIO
 import SwiftUI
 
 enum SteamArtwork {
-    enum Kind { case icon, hero, largeIcon }
+    enum Kind { case icon, hero, largeIcon, logo }
     private static let imageCache: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
         cache.countLimit = 128
@@ -29,6 +29,7 @@ enum SteamArtwork {
         }
         let names: [String]
         switch kind {
+        case .logo: names = ["logo.png", "library_logo.png"]
         case .hero: names = ["library_hero.jpg", "library_hero.png", "header.jpg", "header.png", "library_capsule.jpg", "library_600x900.jpg"]
         case .icon: names = ["icon.jpg", "icon.png", "library_capsule.jpg", "library_600x900.jpg", "library_capsule.png", "header.jpg"]
         case .largeIcon: names = ["icon.png", "icon.jpg", "library_600x900.jpg", "library_capsule.jpg", "library_capsule.png", "header.jpg", "header.png", "library_hero.jpg"]
@@ -86,6 +87,62 @@ enum SteamArtwork {
         result.addRepresentation(rep)
         return result
     }
+    // Preserve original pixel dimensions and transparency. Never use the
+    // square thumbnail pipeline for a publisher's wordmark.
+    static func decodedLogo(_ url: URL) -> NSImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = properties[kCGImagePropertyPixelWidth] as? Int,
+              let h = properties[kCGImagePropertyPixelHeight] as? Int,
+              w >= 128, h >= 40, max(w, h) <= 4096,
+              w * h <= 8_388_608,
+              let cg = CGImageSourceCreateImageAtIndex(source, 0, [
+                kCGImageSourceShouldCacheImmediately: true
+              ] as CFDictionary),
+              cg.alphaInfo == .premultipliedLast || cg.alphaInfo == .premultipliedFirst ||
+                cg.alphaInfo == .last || cg.alphaInfo == .first else { return nil }
+        // Find the nontransparent bounding box at original resolution.
+        // Crop only empty canvas, keeping faint antialiasing and shadows.
+        guard let context = CGContext(data: nil, width: w, height: h,
+            bitsPerComponent: 8, bytesPerRow: w * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue |
+                CGBitmapInfo.byteOrder32Big.rawValue) else { return nil }
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let pixels = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        var left = w, right = -1, top = h, bottom = -1
+        for y in 0..<h {
+            for x in 0..<w where pixels[(y * w + x) * 4 + 3] > 4 {
+                left = min(left, x); right = max(right, x)
+                top = min(top, y); bottom = max(bottom, y)
+            }
+        }
+        guard right >= left, bottom >= top else { return nil }
+        let padding = 3
+        left = max(0, left - padding); right = min(w - 1, right + padding)
+        top = max(0, top - padding); bottom = min(h - 1, bottom + padding)
+        // Crop the decoded bitmap, so scan and crop use identical row order.
+        guard let bitmap = context.makeImage(),
+              let cropped = bitmap.cropping(to: CGRect(x: left, y: top,
+                  width: right - left + 1, height: bottom - top + 1)),
+              cropped.width >= 64, cropped.height >= 20 else { return nil }
+        let rep = NSBitmapImageRep(cgImage: cropped)
+        rep.size = NSSize(width: cropped.width, height: cropped.height)
+        let result = NSImage(size: rep.size)
+        result.addRepresentation(rep)
+        return result
+    }
+
+    /// Fit visible artwork, never the original transparent canvas.
+    static func logoDisplaySize(_ image: NSImage, maxWidth: CGFloat, maxHeight: CGFloat = 88) -> CGSize {
+        let w = image.size.width, h = image.size.height
+        guard w > 0, h > 0, maxWidth > 0, maxHeight > 0 else { return .zero }
+        // Prefer native Retina resolution; allow at most 1.25x physical-pixel
+        // enlargement for short publisher assets rather than tiny wordmarks.
+        let scale = min(0.625, maxWidth / w, maxHeight / h)
+        return CGSize(width: w * scale, height: h * scale)
+    }
+
     static func cached(appid: String, kind: Kind) -> NSImage? {
         imageCache.object(forKey: (appid + ":" + String(describing: kind)) as NSString)
     }
@@ -94,7 +151,7 @@ enum SteamArtwork {
         let key = (appid + ":" + String(describing: kind)) as NSString
         if let image = imageCache.object(forKey: key) { return image }
         let image = candidates(appid: appid, kind: kind, cache: cache).lazy.compactMap { url in
-            kind == .largeIcon ? squareThumbnail(url) : (kind == .hero ? decodedHero(url) : NSImage(contentsOf: url))
+            kind == .logo ? decodedLogo(url) : (kind == .largeIcon ? squareThumbnail(url) : (kind == .hero ? decodedHero(url) : NSImage(contentsOf: url)))
         }.first { $0.isValid }
         if let image {
             let cost = image.representations.map { $0.pixelsWide * $0.pixelsHigh * 4 }.max() ?? 102400
@@ -126,6 +183,49 @@ struct AsyncSteamArt<Placeholder: View>: View {
             }
             guard !Task.isCancelled else { return }
             loaded = image
+        }
+    }
+}
+
+/// A title-sized original Steam logo, constrained independently of hero art.
+struct SteamGameTitle: View {
+    let game: Game
+    var height: CGFloat = 88
+    var maxWidth: CGFloat = 360
+    var fallbackFont: Font = .system(size: 32, weight: .bold)
+    var alignment: Alignment = .bottomLeading
+    @State private var loaded: NSImage?
+    @State private var loadedID: String?
+    var body: some View {
+        let image = (loadedID == game.id ? loaded : nil) ?? SteamArtwork.cached(appid: game.id, kind: .logo)
+        GeometryReader { proxy in
+            if let image {
+                let size = SteamArtwork.logoDisplaySize(image, maxWidth: min(maxWidth, proxy.size.width), maxHeight: height)
+                Image(nsImage: image)
+                    .resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                    .frame(width: size.width, height: size.height)
+                    .shadow(color: .white.opacity(0.20), radius: 1.5)
+                    .shadow(color: .black.opacity(0.65), radius: 3, y: 1)
+                    .accessibilityLabel(game.name)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+            } else {
+                Text(game.name).font(fallbackFont).lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+            }
+        }
+        .frame(height: height)
+        .task(id: game.id) {
+            let id = game.id
+            if let cached = SteamArtwork.cached(appid: id, kind: .logo) {
+                loaded = cached; loadedID = id; return
+            }
+            let image = await withCheckedContinuation { continuation in
+                artworkWorker.async { continuation.resume(returning: SteamArtwork.image(appid: id, kind: .logo)) }
+            }
+            guard !Task.isCancelled else { return }
+            loaded = image
+            loadedID = id
         }
     }
 }

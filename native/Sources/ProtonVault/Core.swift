@@ -163,6 +163,7 @@ enum Vault {
         if fm.fileExists(atPath: url.path) { _ = try decodePresets(Data(contentsOf: url)) }
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try bytes.write(to: url, options: .atomic)
+        if url == store { NotificationCenter.default.post(name: .vaultPresetsChanged, object: nil) }
     }
     static func load(from url: URL = store) throws -> [Preset] {
         guard fm.fileExists(atPath: url.path) else { return [] }

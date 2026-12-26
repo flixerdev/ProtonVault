@@ -102,7 +102,13 @@ enum LiveSteam {
         configuration.connectionProxyDictionary = [:]
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
-        let (data, response) = try await session.data(from: URL(string: "http://127.0.0.1:8080/json/list")!)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(from: URL(string: "http://127.0.0.1:8080/json/list")!)
+        } catch let error as URLError where [.cannotConnectToHost, .timedOut, .networkConnectionLost].contains(error.code) {
+            throw VaultFailure(message: "Steam's live interface is unavailable. Fully quit Steam (⌘Q), then refresh ProtonVault to read the saved configuration.")
+        }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw VaultFailure(message: "Steam debugging interface unavailable.")
         }

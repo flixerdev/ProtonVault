@@ -10,23 +10,17 @@ A native macOS configuration manager for Steam and [NotProton](https://github.co
 
 [![macOS](https://img.shields.io/badge/macOS-13%2B-111827?style=flat-square&logo=apple&logoColor=white)](#getting-started)
 [![SwiftUI](https://img.shields.io/badge/SwiftUI-Native-0A84FF?style=flat-square&logo=swift&logoColor=white)](#features)
-[![Release](https://img.shields.io/badge/Release-1.0.0-0A84FF?style=flat-square)](#roadmap)
+[![Release](https://img.shields.io/badge/Beta-1.1.0--beta.1-0A84FF?style=flat-square)](#roadmap)
 [![License](https://img.shields.io/badge/License-GPL--3.0-64748B?style=flat-square)](LICENSE)
 
-[Download](https://github.com/flixerdev/ProtonVault/releases/tag/v1.0.0) · [Getting started](#getting-started) · [Roadmap](#roadmap) · [Report an issue](https://github.com/flixerdev/ProtonVault/issues)
+[Download beta](https://github.com/flixerdev/ProtonVault/releases/tag/v1.1.0-beta.1) · [Stable 1.0.0](https://github.com/flixerdev/ProtonVault/releases/tag/v1.0.0) · [Getting started](#getting-started) · [Roadmap](#roadmap) · [Report an issue](https://github.com/flixerdev/ProtonVault/issues)
 
 </div>
 
 ---
 
 > [!NOTE]
-> **Holiday break — December 19, 2026**
->
-> I’m taking a few days off for the holidays. Development will resume after this short break. The project is not abandoned, and issues and pull requests remain welcome, although responses may be slower than usual.
->
-> After the break, the next planned milestone is a beta release introducing Community Presets, allowing users to discover and share game configurations and help shape the feature through early feedback.
->
-> Thank you for your support, and happy holidays!
+> **The first Community Presets beta is here.** It's still early, so some online features may change or be unavailable. If you prefer a tested stable build, 1.0.0 is still available.
 
 ## Why ProtonVault?
 
@@ -80,6 +74,7 @@ Press **⌘K** to find games, presets and actions without navigating through the
 | **Prefix safety** | Read NotProton rebuild status when available; never rebuild or delete a prefix automatically. |
 | **Account selection** | Recognizable Steam display/login names with internal numeric identity. |
 | **Game notes** | Keep personal notes for each game on your Mac, separate from exported presets. |
+| **Community presets (beta)** | Sign in with Steam to discover and share configuration notes and supported settings; import as editable local presets. |
 | **Local by default** | No account registration or online service required for local preset management. |
 
 ### One game. Different configurations.
@@ -99,7 +94,7 @@ These are illustrative configurations, not tested performance recommendations.
 > [!NOTE]
 > ProtonVault is built for Apple Silicon Macs. Downloaded builds are ad-hoc signed, not notarized, and may trigger Gatekeeper warnings.
 
-1. Download the ARM64 DMG from [Releases](https://github.com/flixerdev/ProtonVault/releases/tag/v1.0.0).
+1. Download the ARM64 DMG from [Releases](https://github.com/flixerdev/ProtonVault/releases).
 2. Open the DMG and drag ProtonVault into Applications.
 3. Open ProtonVault, select **Integration → Install Plugin**, and restart Steam.
 4. Select a game, click **Capture Current**, and save your preset.
@@ -127,37 +122,31 @@ ProtonVault preserves launch options verbatim rather than hard-coding every poss
 ## Testing
 
 - Tested on Apple Silicon M4, macOS 27.2 and NotProton CrossOver 41428.
-- 57 native regression tests and 10 legacy Python tests passed in the previous release. One opt-in test that writes to the real Steam configuration was skipped. The earlier alpha verified both runner-switch directions on this installation.
+- For this beta, 73 native tests and 10 legacy Python tests passed; 4 opt-in native tests were skipped (including live capture and real Steam configuration changes). The earlier alpha verified both runner-switch directions on this installation.
 - Real RDR2 FEX → Rosetta → FEX configuration round trip passed; original Steam configuration and launch-options file verified byte-for-byte.
-- Live RDR2 launch-options capture and JSON round trip passed.
+- Live RDR2 launch-options capture and JSON round trip passed in earlier testing. Live capture is unavailable when Steam's local interface is closed; fully quit Steam (⌘Q) and refresh to read the saved configuration.
 
-**Known limitations:** prefix-status requests may time out; live capture requires Steam's existing loopback debugging interface. Tool changes are offline only. A dedicated Steam sidebar, automatic prefix rebuilding, gameplay verification after switching, community sharing and notarization are not included. Other macOS versions and chips have not been independently tested. The macOS 13+ deployment target is not a guarantee of compatibility with every release.
+**Known limitations:** prefix-status requests may time out; live capture requires Steam's existing loopback debugging interface. Tool changes are offline only. A dedicated Steam sidebar, automatic prefix rebuilding, gameplay verification after switching, online likes, download statistics, automatic updates and notarization are not included. Community access depends on the API being enabled; local presets work offline. Other macOS versions and chips have not been independently tested. The macOS 13+ deployment target is not a guarantee of compatibility with every release.
 
 ## Community Presets
 
-![In development](https://img.shields.io/badge/In%20Development-Community%20Presets-0A84FF?style=flat-square)
-
-A planned space to discover and share configurations from other Mac gamers, compare setups and find a starting point for your own hardware.
-
-**Required:** game and configuration. **Optional:** macOS version, M-series chip, unified memory, reported FPS and test conditions, CrossOver and NotProton versions.
-
-Community sharing is currently in development and is not included in the stable public release. Nothing is published automatically.
-
-### A little early Christmas gift from Flixer 🎄
-
-Before I take a few days off, here's a little sneak peek at what I've been working on for the upcoming Community Presets beta. You'll be able to browse community configurations, filter by Apple Silicon chip and graphics backend, and explore reported performance, settings and helpful fixes or mods in one place.
+Community Presets is finally here in beta. The idea is to make it easier for Mac gamers to share settings that actually worked for them, instead of starting from scratch every time. Sign in with Steam to browse posts, bookmark configurations locally and share your own settings, hardware, reported performance and helpful fixes.
 
 <p align="center">
-  <img src="docs/images/community-preview.jpg" width="100%" alt="Early Community Presets browsing interface">
+  <img src="docs/images/community-preview.jpg" width="100%" alt="Community Presets browsing interface showing a shared Red Dead Redemption 2 configuration">
 </p>
 
 <p align="center">
-  <img src="docs/images/community-preset-detail.jpg" width="100%" alt="Early community preset detail view with hardware, graphics, resolution, reported FPS and mod resources">
+  <img src="docs/images/community-preset-detail.jpg" width="100%" alt="Community preset details showing settings, hardware, resolution, reported FPS and a mod resource">
 </p>
 
-*These screenshots show an early development preview using a local demo preset. The interface and functionality may change before the beta, and the displayed FPS is not a verified benchmark.*
+*The FPS shown is a user-reported result, not a standardized benchmark.*
 
-Happy holidays, and thank you for supporting ProtonVault! — Flixer
+Sharing from a saved preset lets you explicitly include supported NotProton settings and the compatibility tool identifier. Arbitrary launch commands, custom arguments, executable references, paths and credentials are not transferred as part of the structured configuration. Review all free-text notes and links before publishing.
+
+**Import:** Open a post and choose Import preset (or Create from reported settings for older posts). Review the generated local copy in the preset editor and save it if you want to keep it. Missing runners must be selected locally. Importing does not apply Steam changes or execute commands.
+
+Community configurations and external fix links are user-submitted and unverified. Local presets remain usable without connecting an account. Online likes, download statistics and self-service moderation are not implemented in the beta. Please [report problematic posts](https://github.com/flixerdev/ProtonVault/issues) without including private information.
 
 ## Roadmap
 
@@ -169,9 +158,13 @@ Happy holidays, and thank you for supporting ProtonVault! — Flixer
 | Native branding and adaptive appearance | Implemented |
 | Visual preset editor and Quick Search | Implemented |
 | Favorites and preset comparison | Planned |
-| Community Presets | In development — beta planned |
+| Community Presets | Public beta |
 | Live switching while Steam is open | Under consideration |
 | Notarized public distribution | Planned |
+
+## Credits
+
+Thanks to [Braden Bowdish (@bmbowdish)](https://github.com/bmbowdish) for pointing out the incorrect backend and x87 summary tiles and contributing the hidden-games feature in [PR #1](https://github.com/flixerdev/ProtonVault/pull/1). I reviewed the changes, refined the logic and integrated them into this beta. I really appreciate the help and feedback.
 
 ## Safety and compatibility
 
