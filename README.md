@@ -19,8 +19,29 @@ A native macOS configuration manager for Steam and [NotProton](https://github.co
 
 ---
 
-> [!NOTE]
-> **The first Community Presets beta is here.** It's still early, so some online features may change or be unavailable. If you prefer a tested stable build, 1.0.0 is still available.
+## ✨ New: Community Presets (Beta)
+
+Found a setup that runs a game really well on your Mac? Now you can share it with other players directly through ProtonVault. Discover working configurations, compare hardware and reported FPS, find helpful mods and fixes, and import shared settings into your own presets. Just sign in with Steam.
+
+**[Try the Community Presets beta](https://github.com/flixerdev/ProtonVault/releases/tag/v1.1.0-beta.1)** — it’s still early, and feedback is very welcome.
+
+<p align="center">
+  <img src="docs/images/community-preview.jpg" width="100%" alt="Community Presets browsing interface showing a shared Red Dead Redemption 2 configuration">
+</p>
+
+<p align="center">
+  <img src="docs/images/community-preset-detail.jpg" width="100%" alt="Community preset details showing settings, hardware, resolution, reported FPS and a mod resource">
+</p>
+
+*The FPS shown is a user-reported result, not a standardized benchmark.*
+
+Sharing from a saved preset lets you explicitly include supported NotProton settings and the compatibility tool identifier. Arbitrary launch commands, custom arguments, executable references, paths and credentials are not transferred as part of the structured configuration. Review all free-text notes and links before publishing.
+
+**Import:** Open a post and choose Import preset (or Create from reported settings for older posts). Review the generated local copy in the preset editor and save it if you want to keep it. Missing runners must be selected locally. Importing does not apply Steam changes or execute commands.
+
+Community configurations and external fix links are user-submitted and unverified. Local presets remain usable without connecting an account. Online likes, download statistics and self-service moderation are not implemented in the beta. Please [report problematic posts](https://github.com/flixerdev/ProtonVault/issues) without including private information.
+
+---
 
 ## Why ProtonVault?
 
@@ -127,26 +148,6 @@ ProtonVault preserves launch options verbatim rather than hard-coding every poss
 - Live RDR2 launch-options capture and JSON round trip passed in earlier testing. Live capture is unavailable when Steam's local interface is closed; fully quit Steam (⌘Q) and refresh to read the saved configuration.
 
 **Known limitations:** prefix-status requests may time out; live capture requires Steam's existing loopback debugging interface. Tool changes are offline only. A dedicated Steam sidebar, automatic prefix rebuilding, gameplay verification after switching, online likes, download statistics, automatic updates and notarization are not included. Community access depends on the API being enabled; local presets work offline. Other macOS versions and chips have not been independently tested. The macOS 13+ deployment target is not a guarantee of compatibility with every release.
-
-## Community Presets
-
-Community Presets is finally here in beta. The idea is to make it easier for Mac gamers to share settings that actually worked for them, instead of starting from scratch every time. Sign in with Steam to browse posts, bookmark configurations locally and share your own settings, hardware, reported performance and helpful fixes.
-
-<p align="center">
-  <img src="docs/images/community-preview.jpg" width="100%" alt="Community Presets browsing interface showing a shared Red Dead Redemption 2 configuration">
-</p>
-
-<p align="center">
-  <img src="docs/images/community-preset-detail.jpg" width="100%" alt="Community preset details showing settings, hardware, resolution, reported FPS and a mod resource">
-</p>
-
-*The FPS shown is a user-reported result, not a standardized benchmark.*
-
-Sharing from a saved preset lets you explicitly include supported NotProton settings and the compatibility tool identifier. Arbitrary launch commands, custom arguments, executable references, paths and credentials are not transferred as part of the structured configuration. Review all free-text notes and links before publishing.
-
-**Import:** Open a post and choose Import preset (or Create from reported settings for older posts). Review the generated local copy in the preset editor and save it if you want to keep it. Missing runners must be selected locally. Importing does not apply Steam changes or execute commands.
-
-Community configurations and external fix links are user-submitted and unverified. Local presets remain usable without connecting an account. Online likes, download statistics and self-service moderation are not implemented in the beta. Please [report problematic posts](https://github.com/flixerdev/ProtonVault/issues) without including private information.
 
 ## Roadmap
 
