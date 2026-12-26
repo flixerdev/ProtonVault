@@ -43,6 +43,19 @@ Community configurations and external fix links are user-submitted and unverifie
 
 ---
 
+### Steam sign-in & privacy
+
+Steam sign-in is only used to verify your identity for Community Presets. It uses Steam's official OpenID login and does not grant ProtonVault permission to control your Steam account.
+
+- Your password and Steam Guard codes are entered only on Steam's official website, never in ProtonVault.
+- The server receives your SteamID64 for verification and stores a keyed hash of it as your ProtonVault identity, along with your Steam display name and avatar URL when available.
+- ProtonVault does not receive your Steam session cookies or gain access to private messages, purchases, payment details or private library data through sign-in.
+- ProtonVault uses its own session tokens, which expire after seven days. Community configurations and notes are shared when you choose to publish them.
+
+Signing in is optional for local preset management. The existing local Steam integration reads configuration files on your Mac separately from online authentication. This beta has not undergone an independent security audit.
+
+---
+
 ## Why ProtonVault?
 
 I made ProtonVault because I kept changing NotProton settings while testing games and wanted an easy way to save a working setup before trying something else.
