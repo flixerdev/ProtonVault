@@ -43,9 +43,9 @@ enum CommunityRoute: Equatable {
 struct CommunityDemoView: View {
     @State private var search = ""
     @State private var tab = "Discover"
+    private let tabs = ["Discover", "Trending", "Latest", "Fixes & Mods", "Saved"]
     @State private var chip = "All chips"
     @State private var backend = "All backends"
-    @AppStorage("ProtonVault.communityDemoLikes") private var liked = ""
     @AppStorage("ProtonVault.communityDemoFavorites") private var favorites = ""
     @State private var route = CommunityRoute.feed
     @ObservedObject var account: CommunityAccount
@@ -69,20 +69,44 @@ struct CommunityDemoView: View {
         if tab == "Latest" { return list }
         return list
     }
+    @State private var loadingFeed = false
+    @State private var feedGeneration = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
+        Group {
+            if account.signedIn { feed }
+            else { CommunityWelcome(account: account) }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: account.signedIn)
+        .task(id: account.signedIn) { await refreshOnline() }
+    }
+
+    private var feed: some View {
         VStack(spacing:0) {
-            switch account.signedIn ? (draft == nil ? route : .create) : .feed {
+            switch draft == nil ? route : .create {
             case .feed:
                 feedHeader
                 Divider()
                 ScrollView {
                     VStack(alignment:.leading,spacing:16) {
                         filters
-                        if visible.isEmpty {
+                        if loadingFeed && localPosts.isEmpty {
+                            ProgressView("Loading Community Presets…").frame(maxWidth: .infinity).padding(40)
+                        } else if visible.isEmpty && onlineError.isEmpty {
                             VStack(spacing:10) {
-                                Image(systemName:"magnifyingglass").font(.largeTitle).foregroundStyle(.secondary)
-                                Text(localPosts.isEmpty ? "No community configurations yet" : "No matching configurations").font(.headline)
-                                if localPosts.isEmpty { Text(account.signedIn ? "No posts available. Refresh to retry." : "Sign in with Steam to access Community Presets.").foregroundStyle(.secondary) } else { Button("Reset filters") { resetFilters() }.buttonStyle(VaultActionStyle()) }
+                                Image(systemName: tab == "Saved" ? "bookmark" : "magnifyingglass")
+                                    .font(.title).foregroundStyle(.secondary)
+                                Text(localPosts.isEmpty ? "No community configurations yet" :
+                                     tab == "Saved" && WorkspaceState.favorites(favorites).isEmpty ? "No saved presets yet" :
+                                     "No matching configurations").font(.headline)
+                                if localPosts.isEmpty {
+                                    Button("Refresh") { Task { await refreshOnline() } }.buttonStyle(VaultActionStyle())
+                                } else if tab == "Saved" && WorkspaceState.favorites(favorites).isEmpty {
+                                    Text("Use the bookmark button on a preset to save it here.").foregroundStyle(.secondary)
+                                } else {
+                                    Button("Reset filters") { resetFilters() }.buttonStyle(VaultActionStyle())
+                                }
                             }.frame(maxWidth:.infinity).padding(40)
                         } else {
                             LazyVGrid(columns:[GridItem(.adaptive(minimum:290),spacing:16,alignment:.top)],spacing:16) {
@@ -90,94 +114,89 @@ struct CommunityDemoView: View {
                             }
                         }
                     }.padding(24).frame(maxWidth:1250,alignment:.leading)
-                }.floatingScrollbar()
+                }.floatingScrollbar().modifier(QuickPageAppearance())
             case .detail(let id):
                 if let post = localPosts.first(where: { $0.id == id }) {
-                    detailPage(post)
+                    detailPage(post).modifier(QuickPageAppearance())
                 } else {
                     Button("Back to community") { route = .feed }.buttonStyle(VaultActionStyle())
                 }
             case .create:
                 CommunityPublishDemo(games:games, draft:draft, cancel:{ draft = nil; route = .feed }) { post in
                     guard !publishing else { return }
+                    let generation = feedGeneration
                     publishing = true
                     onlineError = ""
                     Task {
-                        defer { publishing = false }
+                        defer { if generation == feedGeneration { publishing = false } }
                         do {
                             try await account.publishCommunity(post)
+                            guard account.signedIn, generation == feedGeneration else { return }
                             draft = nil
                             resetFilters()
                             tab = "Latest"
                             route = .feed
                             await refreshOnline()
-                        } catch let error as VaultFailure { onlineError = error.localizedDescription }
-                        catch { onlineError = "Publishing failed. Check your connection or sign in again." }
+                        } catch {
+                            guard account.signedIn, generation == feedGeneration else { return }
+                            onlineError = (error as? VaultFailure)?.localizedDescription ?? "Publishing failed. Check your connection or sign in again."
+                        }
                     }
                 }
             }
             if publishing { VaultLoadingView(title:"Publishing preset", message:"Please wait while ProtonVault saves your configuration.").padding() }
-            if !onlineError.isEmpty { Text(onlineError).foregroundStyle(.secondary).padding() }
+            if !onlineError.isEmpty {
+                Label(onlineError, systemImage: "wifi.exclamationmark")
+                    .font(.callout).foregroundStyle(.secondary).padding()
+            }
         }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
-        .overlay {
-            VaultLoadingOverlay(active: account.busy && !account.signedIn, title: "Signing in with Steam", message: account.message + "\nPlease wait for ProtonVault to finish connecting your account.", cancel: { account.cancel() })
-        }
-        .task(id: account.signedIn) { await refreshOnline() }
+        .disabled(account.phase == .signingOut)
     }
+
     private func refreshOnline() async {
-        localPosts = []
+        guard account.signedIn else {
+            feedGeneration += 1
+            publishing = false
+            localPosts = []
+            onlineError = ""
+            loadingFeed = false
+            route = .feed
+            resetFilters()
+            return
+        }
+        guard !loadingFeed else { return }
+        loadingFeed = true
         onlineError = ""
-        guard account.signedIn else { return }
-        do { localPosts = try await account.communityPosts() }
-        catch { onlineError = "Online community unavailable. Check your connection or sign in again." }
+        let generation = feedGeneration
+        defer { if generation == feedGeneration { loadingFeed = false } }
+        do {
+            let posts = try await account.communityPosts()
+            if generation == feedGeneration && account.signedIn && !Task.isCancelled {
+                localPosts = posts
+            }
+        }
+        catch {
+            if generation == feedGeneration && !Task.isCancelled && account.signedIn {
+                onlineError = "Community is temporarily unavailable. Refresh to try again."
+            }
+        }
     }
     private func resetFilters() {
         search = ""; chip = "All chips"; backend = "All backends"; tab = "Discover"
     }
     private var feedHeader: some View {
-        VStack(alignment:.leading,spacing:14) {
+        VStack(alignment:.leading,spacing:10) {
             HStack(alignment:.center) {
-                VStack(alignment:.leading,spacing:4) {
-                    Text("Community").font(.system(size:29,weight:.bold))
-                    Text("Discover configurations shared by Mac gamers.").font(.callout).foregroundStyle(.secondary)
-                }
+                Text("Community").font(.system(size:26,weight:.semibold))
                 Spacer(minLength:8)
-                if account.signedIn {
-                    HStack(spacing: 10) {
-                        AsyncImage(url: account.avatarURL) { image in image.resizable().scaledToFill() } placeholder: { Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary) }.frame(width: 36, height: 36).clipShape(Circle())
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(account.username ?? "Steam account").font(.callout.weight(.semibold)).lineLimit(1)
-                            Button("Sign out") { account.signOut() }.buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                } else if account.busy {
-                    Button("Cancel sign-in") { account.cancel() }.buttonStyle(VaultActionStyle())
-                } else {
-                    Button { account.signIn() } label: { Label("Sign in with Steam",systemImage:"person.crop.circle") }.buttonStyle(VaultActionStyle())
-                }
-                Button { Task { await refreshOnline() } } label: { Label("Refresh",systemImage:"arrow.clockwise") }.buttonStyle(VaultActionStyle()).disabled(!account.signedIn)
-                Button { route = .create } label: { Label("Create",systemImage:"plus") }.buttonStyle(VaultActionStyle(primary:true)).disabled(!account.signedIn)
+                CommunityAccountMenu(account: account)
+                Button { Task { await refreshOnline() } } label: { Label("Refresh",systemImage:"arrow.clockwise") }.buttonStyle(VaultActionStyle()).disabled(loadingFeed)
+                Button { route = .create } label: { Label("Create",systemImage:"plus") }.buttonStyle(VaultActionStyle(primary:true))
             }
-            if !account.message.isEmpty { Text(account.message).font(.callout).foregroundStyle(.secondary) }
-            HStack {
-                Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search games, configurations or creators",text:$search).textFieldStyle(.plain)
-                if !search.isEmpty {
-                    Button { search = "" } label: { Image(systemName:"xmark.circle.fill").frame(width:30,height:30).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel("Clear search")
-                }
-            }.padding(.horizontal,12).frame(height:42).background(VaultTheme.surface,in:RoundedRectangle(cornerRadius:10))
-            HStack(spacing:5) {
-                ForEach(["Discover","Trending","Latest","Fixes & Mods","Saved"],id:\.self) { name in
-                    Button { tab = name } label: {
-                        Text(name).font(.callout.weight(.medium)).lineLimit(1)
-                            .frame(maxWidth:.infinity,minHeight:40)
-                            .foregroundStyle(tab == name ? Color.white : Color.primary)
-                            .background(tab == name ? Color.accentColor : Color.clear,in:RoundedRectangle(cornerRadius:8))
-                            .contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityAddTraits(tab == name ? .isSelected : [])
-                }
-            }.padding(5).background(VaultTheme.surface,in:RoundedRectangle(cornerRadius:12))
-        }.padding(.horizontal,24).padding(.top,18).padding(.bottom,14)
+            if account.phase != .signingOut && !account.message.isEmpty { Text(account.message).font(.callout).foregroundStyle(.secondary) }
+            VaultSearchField(prompt: "Search games, configurations or creators", text: $search)
+            VaultTabBar(selection: $tab, tabs: tabs, icons: [], height: 32)
+        }.padding(.horizontal,24).padding(.top,14).padding(.bottom,10)
     }
     private var filters: some View {
         HStack(spacing:12) {
@@ -188,7 +207,8 @@ struct CommunityDemoView: View {
                 ForEach(["All backends","DXMT","D3DMetal","DXVK","Other"],id:\.self) { Text($0).tag($0) }
             }.frame(maxWidth:210).controlSize(.large)
             Spacer()
-            Text("\(visible.count) configurations").font(.caption).foregroundStyle(.secondary)
+            Text(visible.count == 1 ? "1 configuration" : "\(visible.count) configurations")
+                .font(.caption).monospacedDigit().foregroundStyle(.secondary)
         }
     }
     private func detailPage(_ post: CommunityDemoPost) -> some View {
@@ -231,8 +251,8 @@ struct CommunityDemoView: View {
     }
     private func card(_ p: CommunityDemoPost) -> some View {
         VStack(alignment:.leading, spacing:0) {
-            hero(p,height:148)
-            VStack(alignment:.leading, spacing:9) {
+            hero(p,height:136)
+            VStack(alignment:.leading, spacing:7) {
                 HStack(alignment:.top) {
                     Text(p.title).font(.headline).lineLimit(2)
                     Spacer(minLength:4)
@@ -270,32 +290,32 @@ struct CommunityDemoView: View {
          .overlay(RoundedRectangle(cornerRadius:12).strokeBorder(VaultTheme.stroke).allowsHitTesting(false))
     }
     private func socialActions(_ p: CommunityDemoPost) -> some View {
-        HStack(spacing:6) {
-            Button { liked = WorkspaceState.toggle(p.id,in:liked) } label: {
-                Label(String(p.likes + (WorkspaceState.favorites(liked).contains(p.id) ? 1 : 0)), systemImage:WorkspaceState.favorites(liked).contains(p.id) ? "heart.fill":"heart")
-                    .foregroundStyle(WorkspaceState.favorites(liked).contains(p.id) ? Color.pink : Color.primary)
-                    .padding(.horizontal,9).frame(minHeight:38)
-                    .background(Color.primary.opacity(0.06),in:RoundedRectangle(cornerRadius:8))
-                    .contentShape(Rectangle())
-            }.buttonStyle(.plain).disabled(true).help("Online likes not enabled").accessibilityLabel("Like preset")
-            Label(String(p.downloads),systemImage:"arrow.down.circle")
-                .foregroundStyle(.secondary).padding(.horizontal,4).frame(minHeight:38)
+        let saved = WorkspaceState.favorites(favorites).contains(p.id)
+        return HStack(spacing: 8) {
+            if p.likes > 0 {
+                Label(String(p.likes), systemImage: "heart").foregroundStyle(.secondary)
+                    .accessibilityLabel("\(p.likes) likes")
+            }
+            if p.downloads > 0 {
+                Label(String(p.downloads), systemImage: "arrow.down.circle").foregroundStyle(.secondary)
+                    .accessibilityLabel("\(p.downloads) downloads")
+            }
             Button { favorites = WorkspaceState.toggle(p.id,in:favorites) } label: {
-                Image(systemName:WorkspaceState.favorites(favorites).contains(p.id) ? "bookmark.fill":"bookmark")
+                Image(systemName: saved ? "bookmark.fill" : "bookmark")
+                    .foregroundStyle(saved ? Color.accentColor : Color.primary)
+                    .scaleEffect(saved && !reduceMotion ? 1.12 : 1)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: saved)
                     .frame(width:38,height:38)
                     .background(Color.primary.opacity(0.06),in:RoundedRectangle(cornerRadius:8))
                     .contentShape(Rectangle())
-            }.buttonStyle(.plain).help("Save locally").accessibilityLabel("Bookmark preset")
+            }.buttonStyle(.plain)
+                .help(saved ? "Remove from Saved" : "Save locally")
+                .accessibilityLabel(saved ? "Remove from Saved" : "Bookmark preset")
         }.font(.system(size:14,weight:.medium)).fixedSize()
     }
     private func viewButton(_ p: CommunityDemoPost) -> some View {
-        Button { route = .detail(p.id) } label: {
-            Text("View preset").font(.system(size:13,weight:.semibold))
-                .padding(.horizontal,12).frame(minHeight:38)
-                .foregroundStyle(.white)
-                .background(Color(red:0.035,green:0.51,blue:1),in:RoundedRectangle(cornerRadius:8))
-                .contentShape(Rectangle())
-        }.buttonStyle(.plain).fixedSize()
+        Button("View preset") { route = .detail(p.id) }
+            .buttonStyle(VaultActionStyle(primary: true)).fixedSize()
     }
     private func tag(_ s:String) -> some View {
         Text(s).font(.caption2.weight(.medium)).lineLimit(1).padding(.horizontal,7).padding(.vertical,4)
@@ -305,8 +325,8 @@ struct CommunityDemoView: View {
         VStack(alignment:.leading,spacing:8) {
             Label(title,systemImage:icon).font(.caption).foregroundStyle(.secondary)
             Text(value).font(.title3.weight(.semibold))
-        }.padding(16).frame(maxWidth:.infinity,alignment:.leading)
-        .background(Color.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:10))
+        }.padding(12).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
+        .background(Color.primary.opacity(0.045),in:RoundedRectangle(cornerRadius:8))
     }
     private func detail(_ p:CommunityDemoPost) -> some View {
         VStack(alignment:.leading,spacing:20) {
@@ -314,7 +334,7 @@ struct CommunityDemoView: View {
             Text(p.title).font(.title2.bold())
             Text("by " + p.author).foregroundStyle(.secondary)
             Text(p.note)
-            LazyVGrid(columns:[GridItem(.adaptive(minimum:150),spacing:12)],spacing:12) {
+            VaultTileGrid(minimum: 150) {
                 metric("Hardware",p.chip + " · " + p.memory,"desktopcomputer")
                 metric("Graphics",p.backend,"cpu")
                 metric("Resolution",p.resolution,"display")

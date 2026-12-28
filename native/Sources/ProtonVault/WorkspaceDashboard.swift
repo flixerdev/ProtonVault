@@ -33,14 +33,16 @@ struct DashboardGameCard: View {
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                }.padding(12)
+                }.padding(.horizontal, 12).padding(.vertical, 9)
             }.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .background(VaultTheme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(hovered ? Color.accentColor.opacity(0.95) : VaultTheme.stroke))
-            .contentShape(RoundedRectangle(cornerRadius: 16))
+            .clipShape(RoundedRectangle(cornerRadius: 11))
+            .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(hovered ? Color.accentColor.opacity(0.95) : VaultTheme.stroke))
+            .contentShape(RoundedRectangle(cornerRadius: 11))
 
         }.buttonStyle(.plain)
+            .offset(y: hovered && !reduceMotion ? -2 : 0)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovered)
             .onHover { hovered = $0 }
             .help("Open " + game.name)
     }

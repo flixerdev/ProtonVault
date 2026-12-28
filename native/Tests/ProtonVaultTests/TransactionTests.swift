@@ -3,6 +3,19 @@ import XCTest
 @testable import ProtonVault
 
 final class TransactionTests: XCTestCase {
+    func testAllBackupsExistBeforeFirstWrite() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let a = dir.appendingPathComponent("a"), b = dir.appendingPathComponent("b")
+        try Data("old-a".utf8).write(to: a)
+        try Data("old-b".utf8).write(to: b)
+        try Vault.commitChanges([(a,"old-a","new-a"),(b,"old-b","new-b")]) { url, value in
+            let backups = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil).filter { $0.pathExtension == "bak" }
+            XCTAssertEqual(backups.count, 2)
+            try Data(value.utf8).write(to: url, options: .atomic)
+        }
+    }
     func testRollbackAfterSecondWriteFails() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

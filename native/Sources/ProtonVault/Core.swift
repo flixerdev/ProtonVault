@@ -172,15 +172,96 @@ enum Vault {
     static var steamRunning: Bool {
         NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.valvesoftware.steam" || ["steam_osx", "steam"].contains($0.executableURL?.lastPathComponent.lowercased() ?? "") }
     }
+    static let managementMarker = "NOTPROTON_PROTONVAULT"
+    static func managementEnabled(_ options: String) -> Bool {
+        guard let prefix = options.components(separatedBy: "%command%").first,
+              options.contains("%command%") else { return false }
+        let tokens = prefix.split(whereSeparator: { $0.isWhitespace })
+        let markers = tokens.filter { $0.hasPrefix(managementMarker + "=") }
+        return markers.count == 1 && markers.first == Substring(managementMarker + "=1")
+            && prefix.range(of: #"^\s*(?:[A-Z_][A-Z0-9_]*=[A-Za-z0-9_./:+-]+\s+)*$"#, options: .regularExpression) != nil
+    }
+    static func managementOptions(_ options: String, enabled: Bool) throws -> String {
+        if options.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return enabled ? managementMarker + "=1 %command%" : options
+        }
+        let parts = options.components(separatedBy: "%command%")
+        guard parts.count == 2, parts[0].range(of: #"^\s*(?:[A-Z_][A-Z0-9_]*=[A-Za-z0-9_./:+-]+\s+)*$"#, options: .regularExpression) != nil else {
+            throw VaultFailure(message: "Complex launch options: change ProtonVault activation manually in Steam.")
+        }
+        let tokens = parts[0].split(whereSeparator: { $0.isWhitespace }).map(String.init).filter { !$0.hasPrefix(managementMarker + "=") }
+        let prefix = (enabled ? [managementMarker + "=1"] + tokens : tokens).joined(separator: " ")
+        return (prefix.isEmpty ? "" : prefix + " ") + "%command%" + parts[1]
+    }
+    static func integrationGames(user: String) -> [Game] {
+        guard users().contains(user) else { return [] }
+        return games().filter { $0.id != "228980" && $0.id != "0" }
+    }
+    static func managedGames(user: String) throws -> Set<String> {
+        guard users().contains(user) else { throw VaultFailure(message: "Select a Steam account.") }
+        let v = try read(local(user))
+        return Set(integrationGames(user: user).filter { managementEnabled(v.value(appRoot + [$0.id,"LaunchOptions"]) ?? "") }.map(\.id))
+    }
+    static func setManagement(_ ids: Set<String>, user: String, enabled: Bool) throws {
+        guard users().contains(user), !steamRunning, fm.fileExists(atPath: plugin.path),
+              ids.isSubset(of: Set(integrationGames(user: user).map(\.id))) else { throw VaultFailure(message: "Install the plugin, select an account and quit Steam first.") }
+        let v = try read(local(user))
+        guard v.blockEnds[appRoot.map { $0.lowercased() }] != nil else { throw VaultFailure(message: "Steam app settings unavailable.") }
+        var next = v.source
+        for id in ids.sorted() {
+            let path = appRoot + [id,"LaunchOptions"]
+            let current = try VDF(next)
+            let old = current.value(path) ?? ""
+            let updated = try managementOptions(old, enabled: enabled)
+            if updated != old { next = try current.replacing(path, with: updated) }
+        }
+        guard !steamRunning else { throw VaultFailure(message: "Steam reopened.") }
+        try commitChanges([(local(user), v.source, next)])
+    }
     static func apply(_ p: Preset, user: String, expected: Preset? = nil) throws {
         guard users().contains(user) else { throw VaultFailure(message: "Select a Steam account.") }
         guard !NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == "com.valvesoftware.steam" || $0.executableURL?.lastPathComponent.lowercased() == "steam_osx" || $0.executableURL?.lastPathComponent.lowercased() == "steam" }) else { throw VaultFailure(message: "Quit Steam completely before applying a preset.") }
         let l = try read(local(user))
         let c = try read(config)
+        try validatePreset(p)
+        guard !p.compat_tool.isEmpty else { throw VaultFailure(message: "This preset has no saved compatibility tool. Edit it and choose an installed runner.") }
+        let manifest = steam.appendingPathComponent("compatibilitytools.d").appendingPathComponent(p.compat_tool).appendingPathComponent("compatibilitytool.vdf")
+        guard let tool = try? read(manifest), tool.value(["compatibilitytools","compat_tools",p.compat_tool,"display_name"]) != nil else {
+            throw VaultFailure(message: "The saved compatibility tool is not installed. Choose an installed runner in Edit.")
+        }
         let updated = try prepareToolRestore(p, expected: expected, local: l, config: c)
         guard !steamRunning else { throw VaultFailure(message: "Steam reopened. No changes applied.") }
         try commitChanges([(config, c.source, updated)])
     }
+    static func applyPreset(_ p: Preset, user: String, expected: Preset) throws {
+        guard users().contains(user), !steamRunning else {
+            throw VaultFailure(message: "Select an account and quit Steam completely before applying.")
+        }
+        try validatePreset(p)
+        let manifest = steam.appendingPathComponent("compatibilitytools.d").appendingPathComponent(p.compat_tool).appendingPathComponent("compatibilitytool.vdf")
+        guard !p.compat_tool.isEmpty, let tool = try? read(manifest),
+              tool.value(["compatibilitytools","compat_tools",p.compat_tool,"display_name"]) != nil else {
+            throw VaultFailure(message: "The saved compatibility tool is not installed.")
+        }
+        let l = try read(local(user)), c = try read(config)
+        let next = try preparePresetRestore(p, expected: expected, local: l, config: c)
+        guard !steamRunning else { throw VaultFailure(message: "Steam reopened. No changes applied.") }
+        try commitChanges([(config, c.source, next.config), (local(user), l.source, next.local)]) { url, value in
+            guard !steamRunning else { throw VaultFailure(message: "Steam reopened during restore. Check backups if recovery is incomplete.") }
+            try Data(value.utf8).write(to: url, options: .atomic)
+        }
+    }
+
+    static func preparePresetRestore(_ p: Preset, expected: Preset, local: VDF, config: VDF) throws -> (local: String, config: String) {
+        let nextConfig = try prepareToolRestore(p, expected: expected, local: local, config: config)
+        let path = appRoot + [p.appid, "LaunchOptions"]
+        guard local.blockEnds[appRoot.map { $0.lowercased() }] != nil else {
+            throw VaultFailure(message: "Steam app settings block not found.")
+        }
+        let nextLocal = (local.value(path) ?? "") == p.launch_options ? local.source : try local.replacing(path, with: p.launch_options)
+        return (nextLocal, nextConfig)
+    }
+
     static func prepareToolRestore(_ p: Preset, expected: Preset?, local: VDF, config: VDF) throws -> String {
         if let expected {
             guard expected.appid == p.appid,
@@ -192,13 +273,23 @@ enum Vault {
         return try compatibilityOnly(p, config: config)
     }
     static func compatibilityOnly(_ p: Preset, config: VDF) throws -> String {
-        let path = toolRoot + [p.appid,"name"]
+        try validatePreset(p)
+        guard !p.compat_tool.isEmpty else {
+            throw VaultFailure(message: "This preset has no saved compatibility tool. Edit it and choose an installed runner.")
+        }
+        let root = toolRoot + [p.appid]
+        let path = root + ["name"]
         let current = config.value(path) ?? ""
         if current == p.compat_tool { return config.source }
-        guard !p.compat_tool.isEmpty, !current.isEmpty else {
-            throw VaultFailure(message: "Select the desired compatibility tool manually in Steam.")
+        guard config.blockEnds[["installconfigstore","software","valve","steam"]] != nil else {
+            throw VaultFailure(message: "Steam compatibility settings block not found.")
         }
-        return try config.replacing(path, with: p.compat_tool)
+        var result = try config.replacing(path, with: p.compat_tool)
+        if current.isEmpty {
+            result = try VDF(result).replacing(root + ["config"], with: "")
+            result = try VDF(result).replacing(root + ["priority"], with: "250")
+        }
+        return result
     }
     static func commitChanges(_ changes: [(URL, String, String)],
                               write: (URL, String) throws -> Void = { url, value in
@@ -214,6 +305,11 @@ enum Vault {
                 let backup = url.appendingPathExtension("protonvault-\(UUID().uuidString).bak")
                 try fm.copyItem(at: url, to: backup)
                 backups.append(backup)
+            }
+            for (url, old, new) in changes where old != new {
+                guard try String(contentsOf: url, encoding: .utf8) == old else {
+                    throw VaultFailure(message: "Steam settings changed after backup.")
+                }
                 written.append((url, old, new))
                 try write(url, new)
                 guard try String(contentsOf: url, encoding: .utf8) == new else {

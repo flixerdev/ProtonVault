@@ -50,6 +50,8 @@ Steam sign-in is only used to verify your identity for Community Presets. It use
 - Your password and Steam Guard codes are entered only on Steam's official website, never in ProtonVault.
 - The server receives your SteamID64 for verification and stores a keyed hash of it as your ProtonVault identity, along with your Steam display name and avatar URL when available.
 - ProtonVault does not receive your Steam session cookies or gain access to private messages, purchases, payment details or private library data through sign-in.
+- **Stay signed in on this Mac** is off by default in Community Presets and setup. Enabling it stores the ProtonVault session token in owner-only local application data. Other software running as your macOS user may access it. Leave it off on shared or untrusted Macs.
+- Settings shows the Community account separately from the local Steam library account. Use the Community account menu to sign out and revoke the session. A successful sign-out removes the local copy. If the server is temporarily unavailable during restoration, you can retry in Community Presets. Local presets remain available.
 - ProtonVault uses its own session tokens, which expire after seven days. Community configurations and notes are shared when you choose to publish them.
 
 Signing in is optional for local preset management. The existing local Steam integration reads configuration files on your Mac separately from online authentication. This beta has not undergone an independent security audit.

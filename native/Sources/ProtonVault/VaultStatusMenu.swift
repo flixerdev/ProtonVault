@@ -52,8 +52,8 @@ struct VaultStatusMenu: View {
         return indexed.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
     var body: some View {
-        Button("Open ProtonVault") { open("home") }
-        Button("Search games and presets…") { open("home", search: true) }
+        Button("Open ProtonVault") { open(WorkspaceDestination.overview.rawValue) }
+        Button("Search games and presets…") { open(WorkspaceDestination.overview.rawValue, search: true) }
         Divider()
         let pinned = library.filter { WorkspaceState.favorites(favorites).contains($0.id) }
         let recentGames = recent.split(separator: ",").compactMap { id in library.first { $0.id == String(id) } }
@@ -70,11 +70,11 @@ struct VaultStatusMenu: View {
             if library.isEmpty { Text("No games detected") }
             ForEach(library) { game in gameMenu(game) }
         }
-        Button("All saved presets") { open("all-presets") }
-        Button("Activity") { open("activity") }
+        Button("All saved presets") { open(WorkspaceDestination.presets.rawValue) }
+        Button("Activity") { open(WorkspaceDestination.activity.rawValue) }
         Divider()
         Button("Refresh library") { route.reload() }
-        Button("Settings…") { open("settings") }
+        Button("Settings…") { open(WorkspaceDestination.settings.rawValue) }
         Button("Quit ProtonVault") { NSApp.terminate(nil) }
 
     }

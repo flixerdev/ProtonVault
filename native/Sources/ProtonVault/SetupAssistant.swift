@@ -78,11 +78,14 @@ struct SetupAssistant: View {
                             if !plugin && notProton { Button("Install NotProton plugin") { install(); scan() } }
                             Text("No screen recording, Accessibility or Full Disk Access is requested by this assistant.").font(.caption).foregroundStyle(.secondary)
                         case 3:
-                            heading("Better together.","Connect your Steam account to participate in Community Presets. Local presets work without signing in.")
-                            row("person.crop.circle",account.signedIn ? (account.username ?? "Steam connected") : "Connect with Steam",account.signedIn ? "Account connected" : "Secure browser-based authentication")
-                            if !account.signedIn { Button("Sign in with Steam") { account.signIn() }.buttonStyle(.borderedProminent).disabled(account.busy) }
-                            if !account.message.isEmpty { Text(account.message).font(.caption).foregroundStyle(.secondary) }
-                            Text("Community is optional. Shared configurations are visible to signed-in community members when access is enabled.").font(.caption).foregroundStyle(.secondary)
+                            heading("Community Presets", "Connect with Steam to discover and share configurations. Local presets work offline.")
+                            if account.signedIn {
+                                row("person.crop.circle", account.username ?? "Steam connected", account.message.isEmpty ? "Account connected" : account.message)
+                            } else {
+                                CommunitySignIn(account: account).padding(22).frame(maxWidth: 400)
+                                    .background(VaultTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+                                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(VaultTheme.stroke))
+                            }
                         default:
                             heading("You're ready to play.","Your workspace is ready. You can revisit setup anytime in Settings.")
                             row("gamecontroller","Environment",scanned ? "\(games) games detected" : "Configure later")
@@ -93,20 +96,22 @@ struct SetupAssistant: View {
                     }.frame(maxWidth:.infinity,alignment:.leading).padding(2).id(page).transition(.opacity.combined(with:.offset(y:reduceMotion ? 0 : 6)))
                 }
                 HStack {
-                    if page > 0 { Button("Back") { move(page-1) }.buttonStyle(.plain) }
+                    if page > 0 { Button("Back") { move(page-1) }.buttonStyle(.plain).disabled(account.phase == .opening || account.phase == .waiting) }
                     Spacer()
-                    Button("Skip setup") { if account.busy { account.cancel() }; finish(false) }.buttonStyle(.plain)
+                    if page != 3 {
+                        Button("Skip setup") { finish(false) }.buttonStyle(.plain)
+                    }
                     Button(page == 0 ? "Get started" : page == 4 ? "Open ProtonVault" : page == 3 && !account.signedIn ? "Skip for now" : "Continue") {
                         if page == 4 { finish(false) } else { move(page+1) }
-                    }.buttonStyle(.borderedProminent).controlSize(.large).disabled(account.busy)
+                    }.buttonStyle(.borderedProminent).controlSize(.large).disabled(account.phase == .opening || account.phase == .waiting)
                 }
             }.padding(36).frame(maxWidth:.infinity,maxHeight:.infinity)
         }.background(.background)
-        .overlay { VaultLoadingOverlay(active:account.busy && !account.signedIn,title:"Signing in with Steam",message:account.message,cancel:{account.cancel()}) }
+
     }
     private func heading(_ title:String,_ detail:String) -> some View {
         VStack(alignment:.leading,spacing:9) {
-            Text(title).font(.system(size:32,weight:.semibold))
+            Text(title).font(.system(size:27,weight:.semibold))
             Text(detail).font(.body).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
         }.padding(.bottom,12)
     }

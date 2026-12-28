@@ -78,10 +78,9 @@ struct VaultToastStack: View {
                             .accessibilityHidden(true)
                     }
                 }.padding(13).frame(width:340)
-                    .background(VaultTheme.raised,in:RoundedRectangle(cornerRadius:15))
-                    .overlay(RoundedRectangle(cornerRadius:15).strokeBorder(toast.kind.color.opacity(0.43)))
-                    .shadow(color:toast.kind.color.opacity(0.13),radius:9,y:3)
-                    .shadow(color:.black.opacity(0.14),radius:8,y:4)
+                    .background(VaultTheme.raised,in:RoundedRectangle(cornerRadius:11))
+                    .overlay(RoundedRectangle(cornerRadius:11).strokeBorder(toast.kind.color.opacity(0.43)))
+                    .shadow(color:.black.opacity(0.14),radius:6,y:3)
                     .transition(reduceMotion ? .identity : .move(edge:.trailing).combined(with:.opacity))
                     .accessibilityElement(children:.contain)
             }

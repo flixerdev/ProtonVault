@@ -36,6 +36,18 @@ struct PresetSummary {
         }
         values = result
     }
+    static func equivalentOptions(_ lhs: String, _ rhs: String) -> Bool {
+        if lhs == rhs { return true }
+        func assignments(_ text: String) -> [String: String]? {
+            let pattern = #"^\s*(?:[A-Z_][A-Z0-9_]*=[A-Za-z0-9_./:+-]+\s+)+%command%\s*$"#
+            guard text.range(of: pattern, options: .regularExpression) != nil else { return nil }
+            let parsed = PresetSummary(text).values
+            guard parsed.count == text.split(whereSeparator: { $0.isWhitespace }).count - 1 else { return nil }
+            return parsed
+        }
+        guard let a = assignments(lhs), let b = assignments(rhs) else { return false }
+        return a == b
+    }
     func setting(_ label: String, _ key: String, mapping: [String: String] = [:]) -> PresetSetting {
         guard let value = values[key] ?? defaults[key] else { return .init(label: label, value: "Unknown", explicit: false) }
         return .init(label: label, value: mapping[value] ?? value, explicit: values[key] != nil)
@@ -155,7 +167,7 @@ struct PresetSummaryView: View {
     private func group(_ title: String, symbol: String, settings: [PresetSetting]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label(title, systemImage: symbol).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 10, alignment: .leading)], alignment: .leading, spacing: 8) {
+            VaultTileGrid(minimum: 175) {
                 ForEach(settings) { item in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.label).font(.caption).foregroundStyle(.secondary)
@@ -165,9 +177,9 @@ struct PresetSummaryView: View {
                         if !item.explicit && item.value != "Unknown" && item.label != "Executable reference" {
                             Text(preset.default_snapshot == nil ? "Current local default" : "Captured default").font(.caption2).foregroundStyle(.secondary)
                         }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(9)
-                    .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
+                    }.padding(12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
                     .overlay(alignment: .leading) {
                         if ["Enabled", "Disabled", "Unknown"].contains(item.value) {
                             RoundedRectangle(cornerRadius: 2).fill(item.color).frame(width: 3).padding(.vertical, 5)
@@ -175,6 +187,32 @@ struct PresetSummaryView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Equal-width adaptive columns with a common content-driven tile height.
+struct VaultTileGrid: Layout {
+    var minimum: CGFloat
+    var spacing: CGFloat = 10
+    private func metrics(_ width: CGFloat, _ subviews: Subviews) -> (Int, CGFloat, CGFloat) {
+        let columns = max(1, Int((width + spacing) / (minimum + spacing)))
+        let cell = max(0, (width - CGFloat(columns - 1) * spacing) / CGFloat(columns))
+        let height = subviews.map { $0.sizeThatFits(.init(width: cell, height: nil)).height }.max() ?? 0
+        return (columns, cell, height)
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? minimum * CGFloat(max(1, subviews.count))
+        let (columns, _, height) = metrics(width, subviews)
+        let rows = (subviews.count + columns - 1) / columns
+        return CGSize(width: width, height: CGFloat(rows) * height + CGFloat(max(0, rows - 1)) * spacing)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (columns, cell, height) = metrics(bounds.width, subviews)
+        for (index, view) in subviews.enumerated() {
+            view.place(at: CGPoint(x: bounds.minX + CGFloat(index % columns) * (cell + spacing),
+                                   y: bounds.minY + CGFloat(index / columns) * (height + spacing)),
+                       anchor: .topLeading, proposal: .init(width: cell, height: height))
         }
     }
 }

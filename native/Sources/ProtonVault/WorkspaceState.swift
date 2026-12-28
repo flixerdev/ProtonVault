@@ -39,3 +39,69 @@ enum WorkspaceState {
         }
     }
 }
+
+enum WorkspaceDestination: String, CaseIterable, Identifiable {
+    case overview = "home", presets = "all-presets", community, integration = "plugin", activity, favorites, settings
+    var id: String { rawValue }
+    static let workspace: [Self] = [.overview, .presets, .community, .integration, .activity]
+    var title: String {
+        switch self {
+        case .overview: return "Overview"
+        case .presets: return "All Presets"
+        case .community: return "Community Presets"
+        case .integration: return "Integration"
+        case .activity: return "Activity"
+        case .favorites: return "Favorites"
+        case .settings: return "Settings"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .overview: return "house"
+        case .presets: return "square.stack.3d.up"
+        case .community: return "globe"
+        case .integration: return "puzzlepiece.extension"
+        case .activity: return "clock"
+        case .favorites: return "star"
+        case .settings: return "gearshape"
+        }
+    }
+}
+
+enum ApplyToolState: Equatable {
+    case noAccount, noRunner, steamOpen, checking, unavailable, applied, optionsChanged, defaultsChanged, ready
+    static func resolve(account: Bool, runner: String, running: Bool, loading: Bool, failed: Bool, current: String?, optionsMatch: Bool = true, defaultsMatch: Bool = true) -> Self {
+        if !account { return .noAccount }
+        if runner.isEmpty { return .noRunner }
+        if loading { return .checking }
+        if failed || current == nil { return .unavailable }
+        if current != runner { return running ? .steamOpen : .ready }
+        if !optionsMatch { return .optionsChanged }
+        if !defaultsMatch { return .defaultsChanged }
+        return .applied
+    }
+    var title: String {
+        switch self {
+        case .noAccount: return "Select account"
+        case .noRunner: return "Choose runner"
+        case .steamOpen: return "Quit Steam to apply"
+        case .checking: return "Checking configuration…"
+        case .unavailable: return "Configuration unavailable"
+        case .applied: return "Already applied"
+        case .optionsChanged: return "Copy Launch Options"
+        case .defaultsChanged: return "Runner defaults differ"
+        case .ready: return "Apply Preset"
+        }
+    }
+}
+
+extension Preset {
+    func matchesDefaults(of current: Preset) -> Bool {
+        guard let saved = default_snapshot else { return true }
+        let actual = current.default_snapshot ?? [:]
+        let explicit = PresetSummary(launch_options).values
+        return Set(saved.keys).union(actual.keys).allSatisfy { key in
+            explicit[key] != nil || saved[key] == actual[key]
+        }
+    }
+}
