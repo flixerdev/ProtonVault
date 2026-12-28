@@ -244,6 +244,17 @@ See [Release notes](RELEASE_NOTES.md), [Architecture](docs/ARCHITECTURE.md) and 
 
 ---
 
+## Star History
+
+[![GitHub stars](https://img.shields.io/github/stars/flixerdev/ProtonVault?style=flat-square)](https://github.com/flixerdev/ProtonVault/stargazers)
+
+<a href="https://www.star-history.com/#flixerdev/ProtonVault&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=flixerdev/ProtonVault&amp;type=Date&amp;theme=dark">
+    <img alt="GitHub star history for ProtonVault" src="https://api.star-history.com/svg?repos=flixerdev/ProtonVault&amp;type=Date">
+  </picture>
+</a>
+
 ## License
 
 ProtonVault is licensed under [GNU GPL-3.0-only](LICENSE). Contributions are welcome through issues and pull requests. You may use, study, modify and redistribute the code under the GPL, including its source-disclosure and copyright-notice requirements.
