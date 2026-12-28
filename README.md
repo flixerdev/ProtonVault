@@ -191,10 +191,6 @@ ProtonVault preserves launch options verbatim rather than hard-coding every poss
 | Live switching while Steam is open | Under consideration |
 | Notarized public distribution | Planned |
 
-## Credits
-
-Thanks to [Braden Bowdish (@bmbowdish)](https://github.com/bmbowdish) for pointing out the incorrect backend and x87 summary tiles and contributing the hidden-games feature in [PR #1](https://github.com/flixerdev/ProtonVault/pull/1). I reviewed the changes, refined the logic and integrated them into this release. I really appreciate the help and feedback.
-
 ## Safety and compatibility
 
 > [!IMPORTANT]
