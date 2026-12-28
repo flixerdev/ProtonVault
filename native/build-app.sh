@@ -51,9 +51,8 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
 <key>CFBundleDisplayName</key><string>ProtonVault</string>
 <key>CFBundleIconFile</key><string>ProtonVault.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.1.0</string>
-<key>CFBundleVersion</key><string>5</string>
-<key>ProtonVaultReleaseChannel</key><string>beta.1</string>
+<key>CFBundleShortVersionString</key><string>2.0.0</string>
+<key>CFBundleVersion</key><string>6</string>
 <key>LSMultipleInstancesProhibited</key><true/>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>

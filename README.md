@@ -4,42 +4,48 @@
 
 # ProtonVault
 
-**Save and reuse your NotProton game settings on macOS.**
+**Save, apply and share your NotProton game settings on macOS.**
 
 A native macOS configuration manager for Steam and [NotProton](https://github.com/NotProtonNot/NotProton).
 
 [![macOS](https://img.shields.io/badge/macOS-13%2B-111827?style=flat-square&logo=apple&logoColor=white)](#getting-started)
 [![SwiftUI](https://img.shields.io/badge/SwiftUI-Native-0A84FF?style=flat-square&logo=swift&logoColor=white)](#features)
-[![Release](https://img.shields.io/badge/Beta-1.1.0--beta.1-0A84FF?style=flat-square)](#roadmap)
+[![Release](https://img.shields.io/badge/Stable-2.0.0-0A84FF?style=flat-square)](https://github.com/flixerdev/ProtonVault/releases/tag/v2.0.0)
 [![License](https://img.shields.io/badge/License-GPL--3.0-64748B?style=flat-square)](LICENSE)
 
-[Download beta](https://github.com/flixerdev/ProtonVault/releases/tag/v1.1.0-beta.1) · [Stable 1.0.0](https://github.com/flixerdev/ProtonVault/releases/tag/v1.0.0) · [Getting started](#getting-started) · [Roadmap](#roadmap) · [Report an issue](https://github.com/flixerdev/ProtonVault/issues)
+[Download 2.0.0 for Apple Silicon](https://github.com/flixerdev/ProtonVault/releases/download/v2.0.0/ProtonVault-2.0.0-arm64.dmg) · [Release notes](https://github.com/flixerdev/ProtonVault/releases/tag/v2.0.0) · [Getting started](#getting-started) · [Roadmap](#roadmap) · [Report an issue](https://github.com/flixerdev/ProtonVault/issues)
 
 </div>
 
 ---
 
-## ✨ New: Community Presets (Beta)
+## Apply a preset with one click
 
-Found a setup that runs a game really well on your Mac? Now you can share it with other players directly through ProtonVault. Discover working configurations, compare hardware and reported FPS, find helpful mods and fixes, and import shared settings into your own presets. Just sign in with Steam.
+I used to switch the runner in Steam, then copy and paste the launch options by hand. Now I can quit Steam, click **Apply Preset** and review both changes together. Once I confirm, ProtonVault restores the compatibility tool and the full launch string for that game.
 
-**[Try the Community Presets beta](https://github.com/flixerdev/ProtonVault/releases/tag/v1.1.0-beta.1)**: it’s still early, and feedback is very welcome.
+Open **Configuration** to check what Steam is using. The preset card tells you when the settings match, when the launch options differ and when the runner defaults need a closer look. Use **Capture Current** to save a new preset before experimenting.
+
+## Community Presets in ProtonVault 2.0
+
+Say you've finally got a game running smoothly with DXMT. A friend asks what you changed. Instead of sending screenshots of every setting, right-click your saved preset and choose **Share to Community**.
+
+Looking for a setup? Open **Community Presets**, sign in with Steam and search for the game. Filter by chip or graphics backend, then check the notes for any game-specific fixes. Bookmark the ones you want to try and come back to them under **Saved**.
 
 <p align="center">
-  <img src="docs/images/community-preview.jpg" width="100%" alt="Community Presets browsing interface showing a shared Red Dead Redemption 2 configuration">
+  <img src="docs/images/community-welcome.jpg" width="100%" alt="Community welcome page with Steam sign-in, optional session storage and privacy information">
 </p>
 
 <p align="center">
-  <img src="docs/images/community-preset-detail.jpg" width="100%" alt="Community preset details showing settings, hardware, resolution, reported FPS and a mod resource">
+  <img src="docs/images/community-preview.jpg" width="100%" alt="Community Presets feed with search, hardware filters, bookmarks and reported frame rates">
 </p>
 
 *The FPS shown is a user-reported result, not a standardized benchmark.*
 
-Sharing from a saved preset lets you explicitly include supported NotProton settings and the compatibility tool identifier. Arbitrary launch commands, custom arguments, executable references, paths and credentials are not transferred as part of the structured configuration. Review all free-text notes and links before publishing.
+When you share a preset, you choose whether to include the supported NotProton settings and compatibility tool. ProtonVault leaves custom launch commands, arguments, executable references, paths and credentials out of the structured configuration. Check your notes and links before posting.
 
-**Import:** Open a post and choose Import preset (or Create from reported settings for older posts). Review the generated local copy in the preset editor and save it if you want to keep it. Missing runners must be selected locally. Importing does not apply Steam changes or execute commands.
+Open a post and choose **Import preset**. For older posts, choose **Create from reported settings**. Either way, you get a local copy you can edit before saving. If you’re missing a runner, pick one you have installed. Importing a preset leaves your Steam configuration alone.
 
-Community configurations and external fix links are user-submitted and unverified. Local presets remain usable without connecting an account. Online likes, download statistics and self-service moderation are not implemented in the beta. Please [report problematic posts](https://github.com/flixerdev/ProtonVault/issues) without including private information.
+Community configurations and external fix links are user-submitted and unverified. Local presets remain usable without connecting an account. Online likes, download statistics and self-service moderation are unavailable. Please [report problematic posts](https://github.com/flixerdev/ProtonVault/issues) without including private information.
 
 ---
 
@@ -54,7 +60,7 @@ Steam sign-in is only used to verify your identity for Community Presets. It use
 - Settings shows the Community account separately from the local Steam library account. Use the Community account menu to sign out and revoke the session. A successful sign-out removes the local copy. If the server is temporarily unavailable during restoration, you can retry in Community Presets. Local presets remain available.
 - ProtonVault uses its own session tokens, which expire after seven days. Community configurations and notes are shared when you choose to publish them.
 
-Signing in is optional for local preset management. The existing local Steam integration reads configuration files on your Mac separately from online authentication. This beta has not undergone an independent security audit.
+Signing in is optional for local preset management. The existing local Steam integration reads configuration files on your Mac separately from online authentication. This release has not undergone an independent security audit.
 
 ---
 
@@ -62,29 +68,35 @@ Signing in is optional for local preset management. The existing local Steam int
 
 I made ProtonVault because I kept changing NotProton settings while testing games and wanted an easy way to save a working setup before trying something else.
 
-You can keep separate presets for DXMT, D3DMetal, FEX or Rosetta, save the full launch-options string and come back to it later. The app does not change how games render.
+You can keep separate presets for DXMT, D3DMetal, FEX or Rosetta, save the full launch-options string and come back to it later. ProtonVault manages those settings for you. The game and runner handle rendering.
 
 ## A closer look
 
 ### Your library
 
-Browse installed Steam games, reopen recently viewed titles and see how many configurations you have saved.
+The Library shows your installed games, recent titles and saved preset counts. If you keep coming back to the same game, right-click it in the sidebar and add it to Favorites.
 
 <p align="center">
-  <img src="docs/images/library.jpg" width="100%" alt="ProtonVault library dashboard with recently opened games and preset counts">
+  <img src="docs/images/library.jpg" width="100%" alt="ProtonVault library with game artwork, saved preset counts and the workspace sidebar">
 </p>
 
 ### Per-game presets
 
-Save working configurations, see the emulator and graphics backend at a glance, and copy launch options without changing Steam automatically.
+Save working configurations and see the emulator and graphics backend at a glance. Choose **Apply Preset** to review and confirm changes to Steam, or copy launch options for manual use.
 
 <p align="center">
-  <img src="docs/images/presets.jpg" width="100%" alt="Red Dead Redemption 2 preset showing CrossArch, D3DMetal, MetalFX and MSync settings">
+  <img src="docs/images/presets.jpg" width="100%" alt="Red Dead Redemption 2 preset showing FEX, D3DMetal, MetalFX and MSync settings">
 </p>
+
+### Navigation and appearance
+
+If you need the extra room, press `⌘\` to collapse it to icons. You can also hide a game and keep its presets. **All Presets** shows everything you’ve saved, and **Settings** lets you export a backup or switch between light and dark mode. The app respects Reduce Motion.
+
+[See Community in light mode](docs/images/community-light.jpg) · [See the setup assistant](docs/images/setup.jpg)
 
 ### Quick Search
 
-Press **⌘K** to find games, presets and actions without navigating through the sidebar.
+Press **⌘K** to find a game, preset or action. You can also use the ProtonVault menu bar icon to open a recent game, jump to a favorite or copy launch options without opening the main window.
 
 <p align="center">
   <img src="docs/images/quick-search.jpg" width="100%" alt="ProtonVault Quick Search command palette">
@@ -98,24 +110,25 @@ Press **⌘K** to find games, presets and actions without navigating through the
 | :--- | :--- |
 | **Game library** | Automatically discover installed Steam games and browse them in a searchable native sidebar. |
 | **Multiple presets** | Capture, name, edit and restore separate configurations for each game. |
-| **NotProton integration** | Install the bundled compatibility marker with one click inside the app. |
+| **NotProton integration** | Install the optional compatibility marker and manage enabled games in Integration. |
 | **Portable configurations** | Import and export JSON presets, including complete launch options. |
 | **Native macOS** | SwiftUI interface, midnight-blue dark theme, light appearance and local Steam artwork where available. |
 | **Quick Search** | Find games, presets and actions with ⌘K. |
 | **Preset editor** | Visual controls for recognized launch options, with raw editing available for advanced configurations. |
 | **Game information** | Steam store details and review summaries when available. |
 | **Live configuration capture** | Read current Steam settings through the existing local debugging interface when available; verify game and account identity. |
-| **Protected launch options** | Copy full launch strings manually; automatic restores never overwrite them. |
-| **Compatibility tool restore** | Restore an existing tool mapping with Steam closed, preview checks, backups and readback verification. |
+| **Launch options** | Copy the complete string manually or review it in the Apply Preset confirmation. |
+| **Apply Preset** | Restore the compatibility tool and launch options together. Quit Steam first and confirm the preview. |
 | **Prefix safety** | Read NotProton rebuild status when available; never rebuild or delete a prefix automatically. |
 | **Account selection** | Recognizable Steam display/login names with internal numeric identity. |
 | **Game notes** | Keep personal notes for each game on your Mac, separate from exported presets. |
-| **Community presets (beta)** | Sign in with Steam to discover and share configuration notes and supported settings; import as editable local presets. |
+| **Activity** | Look back at recent preset changes and imports. |
+| **Community presets** | Sign in with Steam to discover and share configuration notes and supported settings; import as editable local presets. |
 | **Local by default** | No account registration or online service required for local preset management. |
 
 ### One game. Different configurations.
 
-For example, you could save these separate launch options for the same game:
+Here’s how I’d keep two backends handy for the same game:
 
 | Preset | Example launch options |
 | :--- | :--- |
@@ -130,11 +143,11 @@ These are illustrative configurations, not tested performance recommendations.
 > [!NOTE]
 > ProtonVault is built for Apple Silicon Macs. Downloaded builds are ad-hoc signed, not notarized, and may trigger Gatekeeper warnings.
 
-1. Download the ARM64 DMG from [Releases](https://github.com/flixerdev/ProtonVault/releases).
+1. Download the [2.0.0 ARM64 DMG](https://github.com/flixerdev/ProtonVault/releases/download/v2.0.0/ProtonVault-2.0.0-arm64.dmg) and its [SHA-256 checksum](https://github.com/flixerdev/ProtonVault/releases/download/v2.0.0/ProtonVault-2.0.0-arm64.dmg.sha256).
 2. Open the DMG and drag ProtonVault into Applications.
-3. Open ProtonVault, select **Integration → Install Plugin**, and restart Steam.
-4. Select a game, click **Capture Current**, and save your preset.
-5. To restore a compatibility tool, completely quit Steam and click **Apply Tool**. Reopen Steam, use **Copy Launch Options**, and paste manually into Properties → General → Launch Options. Check NotProton for any required prefix rebuild.
+3. Open ProtonVault. If you want the optional plugin, install it from **Integration** and restart Steam.
+4. Select a game, click **Capture Current**, and save your preset. If Steam is open and live capture is unavailable, quit Steam and refresh to read the last saved configuration.
+5. To restore a preset, quit Steam completely and choose **Apply Preset**. Review the selected account, game, compatibility tool and launch options. Confirm the changes, then reopen Steam and check NotProton for any required prefix rebuild.
 
 No Python, browser server or Terminal is required to use the packaged native app.
 
@@ -158,9 +171,9 @@ ProtonVault preserves launch options verbatim rather than hard-coding every poss
 ## Testing
 
 - Tested on Apple Silicon M4, macOS 27.2 and NotProton CrossOver 41428.
-- For this beta, 73 native tests and 10 legacy Python tests passed; 4 opt-in native tests were skipped (including live capture and real Steam configuration changes). The earlier alpha verified both runner-switch directions on this installation.
-- Real RDR2 FEX → Rosetta → FEX configuration round trip passed; original Steam configuration and launch-options file verified byte-for-byte.
-- Live RDR2 launch-options capture and JSON round trip passed in earlier testing. Live capture is unavailable when Steam's local interface is closed; fully quit Steam (⌘Q) and refresh to read the saved configuration.
+- The 2.0.0 extended suite passed 93 Swift tests and 10 legacy Python tests, with zero failures. The opt-in real Steam configuration write test was skipped. Fixture tests cover stale previews, backups, rollback and recovery.
+- Verified Steam sign-in, session persistence across a restart and a fresh rebuild, sign-out and local session removal. Tested cancellation, expiration, offline retry and disabled persistence with isolated fixtures.
+- Verified live Steam reads, prefix status, public store and catalog lookups, and a read-only RDR2 snapshot round trip. The ARM64 installer was mounted and its signature and checksum verified.
 
 **Known limitations:** prefix-status requests may time out; live capture requires Steam's existing loopback debugging interface. Tool changes are offline only. A dedicated Steam sidebar, automatic prefix rebuilding, gameplay verification after switching, online likes, download statistics, automatic updates and notarization are not included. Community access depends on the API being enabled; local presets work offline. Other macOS versions and chips have not been independently tested. The macOS 13+ deployment target is not a guarantee of compatibility with every release.
 
@@ -173,25 +186,26 @@ ProtonVault preserves launch options verbatim rather than hard-coding every poss
 | Import and export | Implemented |
 | Native branding and adaptive appearance | Implemented |
 | Visual preset editor and Quick Search | Implemented |
-| Favorites and preset comparison | Planned |
-| Community Presets | Public beta |
+| Favorites and preset comparison | Implemented |
+| Community Presets | Available in 2.0 |
 | Live switching while Steam is open | Under consideration |
 | Notarized public distribution | Planned |
 
 ## Credits
 
-Thanks to [Braden Bowdish (@bmbowdish)](https://github.com/bmbowdish) for pointing out the incorrect backend and x87 summary tiles and contributing the hidden-games feature in [PR #1](https://github.com/flixerdev/ProtonVault/pull/1). I reviewed the changes, refined the logic and integrated them into this beta. I really appreciate the help and feedback.
+Thanks to [Braden Bowdish (@bmbowdish)](https://github.com/bmbowdish) for pointing out the incorrect backend and x87 summary tiles and contributing the hidden-games feature in [PR #1](https://github.com/flixerdev/ProtonVault/pull/1). I reviewed the changes, refined the logic and integrated them into this release. I really appreciate the help and feedback.
 
 ## Safety and compatibility
 
 > [!IMPORTANT]
-> Quit Steam completely before applying compatibility tools. ProtonVault never automatically writes custom launch options or rebuilds prefixes. Review imported launch options before manually pasting them: they may contain executable commands, private paths or credentials.
+> Quit Steam completely before applying a preset. **Apply Preset** writes the saved compatibility tool and launch options after confirmation. Review imported strings carefully because they can contain commands, private paths or credentials. ProtonVault never rebuilds prefixes automatically.
 
-ProtonVault backs up modified Steam configuration files and refuses to invent missing compatibility tool mappings. Capture, save, import and export do not modify Steam settings. The NotProton plugin is a marker, not a live preset switcher or a dedicated Steam Properties tab.
+ProtonVault checks that the saved runner is installed, verifies the preview against the current configuration and backs up affected files before writing. It can add a missing per-game mapping for an installed runner. Capture, save, import and export do not modify Steam settings. The NotProton plugin is a marker, not a live preset switcher or a dedicated Steam Properties tab.
 
 <details>
 <summary><b>Local storage and configuration paths</b></summary>
 
+- Optional Community session: `~/Library/Application Support/ProtonVault Community Session/session`
 - Native presets: `~/Library/Application Support/ProtonVault/native-presets.json`
 - Legacy presets: `~/Library/Application Support/ProtonVault/presets/`
 - Steam launch options: selected user's `userdata/<user>/config/localconfig.vdf`
@@ -230,7 +244,7 @@ Manual plugin installation: `sh ./install-plugin.sh`.
 
 </details>
 
-See [Architecture](docs/ARCHITECTURE.md) and [Brand guidelines](native/branding/README.md) for additional technical details.
+See [Release notes](RELEASE_NOTES.md), [Architecture](docs/ARCHITECTURE.md) and [Brand guidelines](native/branding/README.md) for additional technical details.
 
 ---
 

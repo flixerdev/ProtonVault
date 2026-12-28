@@ -2,7 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 APP="$PWD/dist/ProtonVault.app"
-DMG="$PWD/dist/ProtonVault-1.1.0-beta.1-arm64.dmg"
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+DMG="$PWD/dist/ProtonVault-${VERSION}-arm64.dmg"
 codesign --verify --deep --strict "$APP"
 WORK=$(mktemp -d)
 MOUNT="/Volumes/ProtonVault Setup"

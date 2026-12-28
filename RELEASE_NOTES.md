@@ -1,28 +1,44 @@
-ProtonVault 1.0.0 is the first regular release. It includes the redesigned interface from the previous alpha and a new drag-and-drop installer with a navy background, larger icons and a simpler layout.
+# ProtonVault 2.0.0 — Community Presets
 
-The app itself retains the features and safeguards tested in Alpha 2. This is a regular release, but compatibility testing is still limited to my own Mac.
+I started ProtonVault because I'd get a game running well on my Mac, try a different runner a few days later and forget which settings I'd changed. Saving a preset solved that for me. With 2.0, you can share that preset with someone who's trying to get the same game running.
 
-### What's new
+Thanks to everyone who tried the Community Presets beta. It's now part of the stable release.
 
-- Redesigned library with recent games, artwork and preset counts.
-- Dark navy theme, light mode, a new app icon and a collapsible sidebar.
-- Visual preset editor for common NotProton settings, with raw launch options still available.
-- Preset cards show the emulator, backend, MSync, MetalFX, HUD and resolution settings. Expand a card to see more.
-- Quick Search (⌘K) for games, presets and actions, plus right-click shortcuts.
-- Game pages now show Steam store information and reviews when available, with buttons to launch installed games or open their Steam page.
-- Notifications, auto-hiding scrollbars and several fixes for UI flicker and artwork loading.
-- Import validation and protection against overwriting a damaged preset library.
+## Apply your settings with one click
 
-Existing presets remain compatible. Older presets without a saved defaults snapshot show the current local defaults, not historical ones.
+Say you’ve been testing a game with DXMT and want to go back to your D3DMetal preset. Quit Steam and click **Apply Preset**. The confirmation shows what’s about to change. Once you confirm, ProtonVault restores both the compatibility tool and the launch options in one go.
 
-### Installing
+You can still copy the launch string on its own. If you’re experimenting, use **Capture Current** to save a second preset before switching.
 
-Download the ARM64 DMG below, open it and drag ProtonVault into Applications. You can replace the previous app without deleting your saved presets. The build is ad-hoc signed, not notarized, so macOS may show a security warning.
+## Finding and sharing a preset
 
-### Testing and limitations
+Open **Community Presets** and sign in with Steam. Search for your game, then narrow the results by chip or graphics backend. If you're still deciding between two setups, bookmark them and come back to them under **Saved**.
 
-57 Swift tests and 10 Python tests passed for Alpha 2 on my Mac mini M4. The 1.0.0 installer was rebuilt, mounted and checked separately. One opt-in test that changes real Steam configuration was skipped for this release. Live configuration reads, prefix-status checks and Steam store lookups were tested. Other Mac models and macOS versions still need testing.
+To share one of your own, right-click a saved preset and choose **Share to Community**. You can include the supported NotProton settings, your reported FPS and any fixes that helped. Check your notes and links before posting. The structured configuration leaves out custom commands, arguments, file paths and credentials.
 
-As before, quit Steam before applying a compatibility tool. Launch options are copy-only and must be pasted manually. ProtonVault does not rebuild prefixes automatically. Community sharing is not available yet.
+Choose **Import preset** to make an editable local copy. Some older posts only have reported settings, so you'll see **Create from reported settings** instead. Review the settings and choose a runner you have installed. Importing alone won't change anything in Steam.
 
-If something breaks, please open an issue with your Mac model, macOS version, NotProton version and game. Remove private paths or credentials from any logs you share.
+FPS numbers come from the person who shared the preset. The same game can run quite differently on another Mac. Check any external links before using them.
+
+## What's changed since the beta
+
+- **Stay signed in on this Mac** is optional and starts off. If you turn it on, ProtonVault saves its session token in private local app data. Other software running under your macOS account may be able to read it. Leave it off on a shared Mac. Sessions expire after seven days, and signing out removes the local copy.
+- **Settings** now shows your Community account separately from the Steam account you use for local games. You can skip sign-in during setup and still use your local presets offline.
+- **All Presets** puts your saved configurations in one place. Pin favorites, hide games without losing their presets and export a backup from Settings. **Activity** shows recent changes.
+- The **menu bar** gives you quick access to recent games, favorites and saved launch options. You can also open a game in ProtonVault to check its configuration before launching it.
+- **Preset cards** now show whether your saved settings match Steam. Expand a card to check the details. I also fixed cases where the graphics backend and reduced x87 precision showed up as unknown.
+- I've made the sidebar and preset cards more compact, cleaned up the light and dark themes and shortened the transitions. The app respects Reduce Motion. Press **⌘K** to find a game, preset or action.
+
+## Before you apply a preset
+
+Check the account and game in the confirmation window, especially if you use more than one Steam account. ProtonVault checks that the settings still match the preview, backs up affected files and verifies the changes. A runner change may still require a manual prefix rebuild. The app leaves global runner defaults alone.
+
+## Installing 2.0
+
+Download **ProtonVault-2.0.0-arm64.dmg** and drag ProtonVault into Applications. Your local presets live separately from the app. This build is for Apple Silicon Macs on macOS 13 or later. It's ad-hoc signed and hasn't been notarized, so macOS may show a security warning.
+
+I tested on an M4 Mac running macOS 27.2. The extended suite passed 93 Swift tests and 10 Python tests. I skipped the one test that writes to real Steam settings. I also checked sign-in, session restoration after a restart and a fresh rebuild, and sign-out. The installer passed its checksum and signature checks.
+
+Community needs an internet connection. Likes, download counts and self-service moderation aren't available yet. If you run into trouble, please [open an issue](https://github.com/flixerdev/ProtonVault/issues) with your Mac model, macOS version, NotProton version and the game. Leave out credentials and private launch options.
+
+Thanks to [Braden (@bmbowdish)](https://github.com/bmbowdish) for catching the preset summary bugs and contributing the hidden-games feature in [PR #1](https://github.com/flixerdev/ProtonVault/pull/1).
