@@ -20,4 +20,4 @@ SWIFT
 swiftc "$accessor" "$work/main.swift" -o "$copy/Contents/MacOS/ResourceCheck"
 (cd "$work" && "$copy/Contents/MacOS/ResourceCheck")
 test "$(plutil -extract CFBundleShortVersionString raw "$copy/Contents/Info.plist")" = 2.1.0
-test "$(plutil -extract CFBundleVersion raw "$copy/Contents/Info.plist")" = 7
+test "$(plutil -extract CFBundleVersion raw "$copy/Contents/Info.plist")" = 8

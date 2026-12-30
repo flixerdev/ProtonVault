@@ -16,6 +16,41 @@ final class CommunityAccountTests: XCTestCase {
         XCTAssertFalse(account.busy)
     }
 
+    func testBookmarkRemovalDistinguishesRejectedWriteFromFailedRefresh() async throws {
+        let store = try fixture()
+        try store.save("fixture")
+        var status = 500
+        var requests: [String] = []
+        let account = CommunityAccount(store: store) { request in
+            let path = request.url!.path
+            requests.append(path)
+            if path == "/me" { return (200, Data(#"{"username":"fixture"}"#.utf8)) }
+            if path == "/community/activity" {
+                let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
+                XCTAssertEqual(body["enabled"] as? Bool, false)
+                return (status, Data())
+            }
+            return (503, Data())
+        }
+        await settle(account)
+        do {
+            try await account.communityActivity(id:"fixture",kind:"bookmark",enabled:false)
+            XCTFail("Expected a rejected write")
+        } catch {
+            XCTAssertEqual(error as? CommunityAccount.ActivityError, .rejected(500))
+        }
+        XCTAssertEqual(requests, ["/me", "/community/activity"])
+        status = 200
+        try await account.communityActivity(id:"fixture",kind:"bookmark",enabled:false)
+        do {
+            _ = try await account.communityPosts()
+            XCTFail("Expected a failed refresh")
+        } catch {
+            XCTAssertTrue(account.signedIn)
+        }
+        XCTAssertEqual(requests.last, "/community/presets")
+    }
+
     func testRestoreRetryAndExpiration() async throws {
         let store = try fixture()
         try store.save("fixture")

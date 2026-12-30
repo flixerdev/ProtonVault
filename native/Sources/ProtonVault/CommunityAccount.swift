@@ -118,12 +118,17 @@ import AppKit
         }
         return result
     }
+    enum ActivityError: Error, Equatable {
+        case rejected(Int)
+    }
+
     func communityActivity(id: String, kind: String, enabled: Bool, source: String = "protonvault", gameId: String? = nil) async throws {
         guard let token else { throw URLError(.userAuthenticationRequired) }
         var body:[String:Any] = ["source":source,"id":id,"kind":kind,"enabled":enabled]
         if let gameId { body["gameId"] = gameId }
         let (status,_) = try await request("community/activity",method:"POST",body:body,bearer:token)
-        guard status == 200, self.token == token else { throw URLError(.badServerResponse) }
+        guard self.token == token else { throw CancellationError() }
+        guard status == 200 else { throw ActivityError.rejected(status) }
     }
     struct SavedReference: Decodable, Identifiable {
         let source:String; let id:String; let gameId:String?

@@ -172,7 +172,7 @@ ProtonVault preserves launch options verbatim rather than hard-coding every poss
 
 ## Testing
 
-- The 2.1.0 fixture run passed 99 Swift tests, one isolated GUI smoke test, 10 Python tests and 29 API tests. Six opt-in Steam and network checks were skipped, including the real configuration write.
+- The 2.1.0 fixture run passed 100 Swift tests, one isolated GUI smoke test, 10 Python tests and 29 API tests. Six opt-in Steam and network checks were skipped, including the real configuration write.
 - Tests cover session restoration, sign-out, offline retry, preset validation, backup and recovery. API fixtures cover bookmarks, catalog caching and upstream errors.
 - The ARM64 DMG passed checksum and signature checks. Both runner logos loaded from a standalone app copy.
 

@@ -415,12 +415,32 @@ struct CommunityDemoView: View {
             defer { activityPending.remove(p.id) }
             do {
                 try await account.communityActivity(id:p.id, kind:kind, enabled:enabled)
+                guard generation == feedGeneration, account.signedIn else { return }
+                if kind == "bookmark", let index = localPosts.firstIndex(where: { $0.id == p.id }),
+                   localPosts[index].saved != enabled {
+                    localPosts[index].saved = enabled
+                    if let count = localPosts[index].saves {
+                        localPosts[index].saves = max(0, count + (enabled ? 1 : -1))
+                    }
+                }
                 activityRevision += 1
                 let revision = activityRevision
-                let posts = try await account.communityPosts()
-                if revision == activityRevision && generation == feedGeneration && account.signedIn { localPosts = posts; onlineError = "" }
+                do {
+                    let posts = try await account.communityPosts()
+                    if revision == activityRevision && generation == feedGeneration && account.signedIn { localPosts = posts; onlineError = "" }
+                } catch {
+                    if revision == activityRevision && generation == feedGeneration && account.signedIn {
+                        onlineError = "Activity recorded. Refresh to see the latest counts."
+                    }
+                }
             } catch {
-                if generation == feedGeneration { onlineError = "Could not synchronize preset activity. Try again." }
+                guard generation == feedGeneration, account.signedIn else { return }
+                let action = kind == "bookmark" ? (enabled ? "save bookmark" : "remove bookmark") : "record activity"
+                if case CommunityAccount.ActivityError.rejected(let status) = error {
+                    onlineError = "Could not \(action) (HTTP \(status)). Try again."
+                } else {
+                    onlineError = "Could not confirm the change. Refresh to check."
+                }
             }
         }
     }
