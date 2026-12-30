@@ -56,6 +56,11 @@ struct EditorRunner: Identifiable {
     let metal: Bool
     let arm: Bool
     let plugin: Bool
+    let defaults: [String: String]
+
+    static func installedDefaults() -> [String: [String: String]] {
+        Dictionary(uniqueKeysWithValues: installed().map { ($0.id, $0.defaults) })
+    }
     static func installed() -> [EditorRunner] {
         let root = Vault.steam.appendingPathComponent("compatibilitytools.d")
         return ((try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [])
@@ -65,7 +70,7 @@ struct EditorRunner: Identifiable {
                 let defaults = PresetSummary.localDefaults(id)
                 guard !defaults.isEmpty else { return nil }
                 let flavor = (try? String(contentsOf: dir.appendingPathComponent("flavor"), encoding:.utf8))?.trimmingCharacters(in:.whitespacesAndNewlines)
-                return EditorRunner(id:id,title:PresetSummary.toolName(id),flavor:flavor,metal:defaults["D3DM_ENABLE_METALFX"] != nil,arm:defaults["FEX_X87REDUCEDPRECISION"] != nil,plugin:defaults["NOTPROTON_MFXSWITCH_DEFAULT"] != nil)
+                return EditorRunner(id:id,title:PresetSummary.toolName(id),flavor:flavor,metal:defaults["D3DM_ENABLE_METALFX"] != nil,arm:defaults["FEX_X87REDUCEDPRECISION"] != nil,plugin:defaults["NOTPROTON_MFXSWITCH_DEFAULT"] != nil, defaults: defaults)
             }.sorted { $0.title < $1.title }
     }
 }

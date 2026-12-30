@@ -10,10 +10,10 @@ A native macOS configuration manager for Steam and [NotProton](https://github.co
 
 [![macOS](https://img.shields.io/badge/macOS-13%2B-111827?style=flat-square&logo=apple&logoColor=white)](#getting-started)
 [![SwiftUI](https://img.shields.io/badge/SwiftUI-Native-0A84FF?style=flat-square&logo=swift&logoColor=white)](#features)
-[![Release](https://img.shields.io/badge/Stable-2.0.0-0A84FF?style=flat-square)](https://github.com/flixerdev/ProtonVault/releases/tag/v2.0.0)
+[![Release](https://img.shields.io/badge/Stable-2.1.0-0A84FF?style=flat-square)](https://github.com/flixerdev/ProtonVault/releases/tag/v2.1.0)
 [![License](https://img.shields.io/badge/License-GPL--3.0-64748B?style=flat-square)](LICENSE)
 
-[Download 2.0.0 for Apple Silicon](https://github.com/flixerdev/ProtonVault/releases/download/v2.0.0/ProtonVault-2.0.0-arm64.dmg) · [Release notes](https://github.com/flixerdev/ProtonVault/releases/tag/v2.0.0) · [Getting started](#getting-started) · [Roadmap](#roadmap) · [Report an issue](https://github.com/flixerdev/ProtonVault/issues)
+[Download 2.1.0 for Apple Silicon](https://github.com/flixerdev/ProtonVault/releases/download/v2.1.0/ProtonVault-2.1.0-arm64.dmg) · [Release notes](https://github.com/flixerdev/ProtonVault/releases/tag/v2.1.0) · [Getting started](#getting-started) · [Roadmap](#roadmap) · [Report an issue](https://github.com/flixerdev/ProtonVault/issues)
 
 </div>
 
@@ -25,9 +25,11 @@ I used to switch the runner in Steam, then copy and paste the launch options by 
 
 Open **Configuration** to check what Steam is using. The preset card tells you when the settings match, when the launch options differ and when the runner defaults need a closer look. Use **Capture Current** to save a new preset before experimenting.
 
-## Community Presets in ProtonVault 2.0
+## Community Presets in ProtonVault 2.1
 
 Say you've finally got a game running smoothly with DXMT. A friend asks what you changed. Instead of sending screenshots of every setting, right-click your saved preset and choose **Share to Community**.
+
+Open **Discover** to browse MacGamingDB games and compare community reports by hardware and runner. FPS figures come from player reports. Sign in to save reports across sessions. Importing creates a local preset for review. Views and imports count distinct accounts per preset.
 
 Looking for a setup? Open **Community Presets**, sign in with Steam and search for the game. Filter by chip or graphics backend, then check the notes for any game-specific fixes. Bookmark the ones you want to try and come back to them under **Saved**.
 
@@ -45,7 +47,7 @@ When you share a preset, you choose whether to include the supported NotProton s
 
 Open a post and choose **Import preset**. For older posts, choose **Create from reported settings**. Either way, you get a local copy you can edit before saving. If you’re missing a runner, pick one you have installed. Importing a preset leaves your Steam configuration alone.
 
-Community configurations and external fix links are user-submitted and unverified. Local presets remain usable without connecting an account. Online likes, download statistics and self-service moderation are unavailable. Please [report problematic posts](https://github.com/flixerdev/ProtonVault/issues) without including private information.
+Community configurations and external fix links are user-submitted and unverified. Local presets remain usable without connecting an account. Online likes and self-service moderation are unavailable. Please [report problematic posts](https://github.com/flixerdev/ProtonVault/issues) without including private information.
 
 ---
 
@@ -143,7 +145,7 @@ These are illustrative configurations, not tested performance recommendations.
 > [!NOTE]
 > ProtonVault is built for Apple Silicon Macs. Downloaded builds are ad-hoc signed, not notarized, and may trigger Gatekeeper warnings.
 
-1. Download the [2.0.0 ARM64 DMG](https://github.com/flixerdev/ProtonVault/releases/download/v2.0.0/ProtonVault-2.0.0-arm64.dmg) and its [SHA-256 checksum](https://github.com/flixerdev/ProtonVault/releases/download/v2.0.0/ProtonVault-2.0.0-arm64.dmg.sha256).
+1. Download the [2.1.0 ARM64 DMG](https://github.com/flixerdev/ProtonVault/releases/download/v2.1.0/ProtonVault-2.1.0-arm64.dmg) and its [SHA-256 checksum](https://github.com/flixerdev/ProtonVault/releases/download/v2.1.0/ProtonVault-2.1.0-arm64.dmg.sha256).
 2. Open the DMG and drag ProtonVault into Applications.
 3. Open ProtonVault. If you want the optional plugin, install it from **Integration** and restart Steam.
 4. Select a game, click **Capture Current**, and save your preset. If Steam is open and live capture is unavailable, quit Steam and refresh to read the last saved configuration.
@@ -170,12 +172,11 @@ ProtonVault preserves launch options verbatim rather than hard-coding every poss
 
 ## Testing
 
-- Tested on Apple Silicon M4, macOS 27.2 and NotProton CrossOver 41428.
-- The 2.0.0 extended suite passed 93 Swift tests and 10 legacy Python tests, with zero failures. The opt-in real Steam configuration write test was skipped. Fixture tests cover stale previews, backups, rollback and recovery.
-- Verified Steam sign-in, session persistence across a restart and a fresh rebuild, sign-out and local session removal. Tested cancellation, expiration, offline retry and disabled persistence with isolated fixtures.
-- Verified live Steam reads, prefix status, public store and catalog lookups, and a read-only RDR2 snapshot round trip. The ARM64 installer was mounted and its signature and checksum verified.
+- The 2.1.0 fixture run passed 98 Swift tests, 10 Python tests and 29 API tests. Six opt-in Steam and network checks were skipped, including the real configuration write.
+- Tests cover session restoration, sign-out, offline retry, preset validation, backup and recovery. API fixtures cover bookmarks, catalog caching and upstream errors.
+- The ARM64 DMG passed checksum and signature checks. Both runner logos loaded from a standalone app copy.
 
-**Known limitations:** prefix-status requests may time out; live capture requires Steam's existing loopback debugging interface. Tool changes are offline only. A dedicated Steam sidebar, automatic prefix rebuilding, gameplay verification after switching, online likes, download statistics, automatic updates and notarization are not included. Community access depends on the API being enabled; local presets work offline. Other macOS versions and chips have not been independently tested. The macOS 13+ deployment target is not a guarantee of compatibility with every release.
+**Known limitations:** prefix-status requests may time out; live capture requires Steam's existing loopback debugging interface. Tool changes are offline only. A dedicated Steam sidebar, automatic prefix rebuilding, gameplay verification after switching, online likes, automatic updates and notarization are not included. Community access depends on the API being enabled; local presets work offline. Other macOS versions and chips have not been independently tested. The macOS 13+ deployment target is not a guarantee of compatibility with every release.
 
 ## Roadmap
 

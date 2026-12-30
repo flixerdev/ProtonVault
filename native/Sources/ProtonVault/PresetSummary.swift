@@ -5,12 +5,14 @@ struct PresetSetting: Identifiable {
     let label: String
     let value: String
     let explicit: Bool
+    var reference = false
     var id: String { label }
+    var displayValue: String { value == "Unknown" ? "Not captured" : value }
     var color: Color {
         switch value {
         case "Enabled": return .green
         case "Disabled", "Not applicable": return .secondary
-        case "Unknown": return .orange
+        case "Unknown": return .secondary
         default: return .primary
         }
     }
@@ -19,7 +21,13 @@ struct PresetSetting: Identifiable {
 struct PresetSummary {
     let values: [String: String]
     let defaults: [String: String]
-    init(_ options: String, defaults: [String: String] = [:]) {
+    private let referenceKeys: Set<String>
+    let referenceTool: String?
+
+    init(_ options: String, defaults: [String: String] = [:],
+         referenceTool: String? = nil, referenceKeys: Set<String> = []) {
+        self.referenceTool = referenceTool
+        self.referenceKeys = referenceKeys
         self.defaults = defaults
         // Only recognize simple assignments before the Steam command placeholder.
         let prefix = options.components(separatedBy: "%command%").first ?? ""
@@ -50,7 +58,8 @@ struct PresetSummary {
     }
     func setting(_ label: String, _ key: String, mapping: [String: String] = [:]) -> PresetSetting {
         guard let value = values[key] ?? defaults[key] else { return .init(label: label, value: "Unknown", explicit: false) }
-        return .init(label: label, value: mapping[value] ?? value, explicit: values[key] != nil)
+        return .init(label: label, value: mapping[value] ?? value, explicit: values[key] != nil,
+                     reference: values[key] == nil && referenceKeys.contains(key))
     }
     func toggle(_ label: String, _ key: String, inverted: Bool = false) -> PresetSetting {
         setting(label, key, mapping: ["1": inverted ? "Disabled" : "Enabled", "0": inverted ? "Enabled" : "Disabled"])
@@ -60,7 +69,7 @@ struct PresetSummary {
         var x87 = toggle("Reduced x87 precision", "FEX_X87REDUCEDPRECISION")
         // A FEX-only setting: under Rosetta it has no value to report, which is not the same as unknown.
         if emulator.value == "Rosetta", x87.value == "Unknown" {
-            x87 = PresetSetting(label: x87.label, value: "Not applicable", explicit: true)
+            x87 = PresetSetting(label: x87.label, value: "Not applicable", explicit: true, reference: emulator.reference)
         }
         return [emulator, x87]
     }
@@ -76,16 +85,48 @@ struct PresetSummary {
          toggle("Disable macOS Game Mode", "NOTPROTON_GAME_MODE", inverted: true),
          toggle("MFXSwitch default provider", "NOTPROTON_MFXSWITCH_DEFAULT")]
     }
+    var cardSettings: [PresetSetting] {
+        let graphics = self.graphics
+        return [cpu[0], graphics[0], graphics[2], graphics[3], graphics[1], graphics[4]]
+    }
+
     init(_ preset: Preset) {
-        var defaults = preset.default_snapshot ?? Self.localDefaults(preset.compat_tool)
-        // Snapshots saved before the launcher's automatic backend was recognized lack a backend.
-        // Fill only that gap; every other captured default stays as it was saved.
-        if preset.default_snapshot != nil, defaults["CX_GRAPHICS_BACKEND"] == nil,
-           Self.localDefaults(preset.compat_tool)["CX_GRAPHICS_BACKEND"] == "auto" {
+        let local = Self.localDefaults(preset.compat_tool)
+        self.init(preset, installed: local.isEmpty ? [:] : [preset.compat_tool: local], allowReference: false)
+    }
+
+    // Only the display path can use another build. Never persist or publish its defaults.
+    init(_ preset: Preset, installed: [String: [String: String]], allowReference: Bool = true) {
+        let tool = preset.compat_tool
+        let captured = preset.default_snapshot ?? [:]
+        let local = installed[tool] ?? [:]
+        var defaults = captured.isEmpty ? local : captured
+        if defaults["CX_GRAPHICS_BACKEND"] == nil, local["CX_GRAPHICS_BACKEND"] == "auto" {
             defaults["CX_GRAPHICS_BACKEND"] = "auto"
         }
-        self.init(preset.launch_options, defaults: defaults)
+        let missing = Self.runnerFamily(tool) != nil && local.isEmpty
+        var referenceKeys = Set<String>()
+        var referenceTool: String?
+        if allowReference, missing, let family = Self.runnerFamily(tool) {
+            let candidates = installed.filter { Self.runnerFamily($0.key) == family && !$0.value.isEmpty }
+            if candidates.count == 1, let candidate = candidates.first {
+                for (key, value) in candidate.value where defaults[key] == nil {
+                    defaults[key] = value
+                    referenceKeys.insert(key)
+                }
+                if !referenceKeys.isEmpty { referenceTool = candidate.key }
+            }
+        }
+        self.init(preset.launch_options, defaults: defaults, referenceTool: referenceTool,
+                  referenceKeys: referenceKeys)
     }
+
+    static func runnerFamily(_ tool: String) -> String? {
+        guard let suffix = tool.range(of: #"-[0-9]+$"#, options: .regularExpression) else { return nil }
+        let family = String(tool[..<suffix.lowerBound])
+        return ["notproton-fex", "notproton-fex-rosetta"].contains(family) ? family : nil
+    }
+
     // Read only recognized NotProton defaults. Never execute a launch string.
     static func localDefaults(_ tool: String) -> [String: String] {
         guard tool.hasPrefix("notproton-"), !tool.contains("/"), !tool.contains("\\") else { return [:] }
@@ -149,8 +190,9 @@ struct PresetSummary {
 
 struct PresetSummaryView: View {
     let preset: Preset
+    var resolved: PresetSummary?
     var body: some View {
-        let summary = PresetSummary(preset)
+        let summary = resolved ?? PresetSummary(preset)
         VStack(alignment: .leading, spacing: 12) {
             group("CPU EMULATION", symbol: "cpu", settings: summary.cpu)
             Divider()
@@ -161,7 +203,15 @@ struct PresetSummaryView: View {
             group("LAUNCH EXECUTABLE", symbol: "doc", settings: [
                 .init(label: "Executable reference", value: preset.executable_name.isEmpty ? "Not captured" : preset.executable_name, explicit: !preset.executable_name.isEmpty)
             ])
-            Text(preset.default_snapshot == nil ? "Older preset: missing values use current local NotProton defaults, not historical values. Capture defaults in Edit to freeze them." : "Default values are saved at capture time. This is a configuration snapshot, not verification of runtime behavior.").font(.caption).foregroundStyle(.secondary)
+            if let tool = summary.referenceTool {
+                Text("Reference values come from \(tool). They were not saved with this preset.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if preset.default_snapshot?.isEmpty != false {
+                Text("Missing settings use available local defaults. Capture defaults in Edit to save them.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Captured defaults describe the saved configuration.").font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
     private func group(_ title: String, symbol: String, settings: [PresetSetting]) -> some View {
@@ -171,11 +221,13 @@ struct PresetSummaryView: View {
                 ForEach(settings) { item in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.label).font(.caption).foregroundStyle(.secondary)
-                        Text(item.value).font(.callout.weight(.semibold))
+                        Text(item.displayValue).font(.callout.weight(.semibold))
                             .foregroundStyle(item.color)
                             .textSelection(.enabled)
-                        if !item.explicit && item.value != "Unknown" && item.label != "Executable reference" {
-                            Text(preset.default_snapshot == nil ? "Current local default" : "Captured default").font(.caption2).foregroundStyle(.secondary)
+                        if item.reference {
+                            Text("Runner reference").font(.caption2).foregroundStyle(.secondary)
+                        } else if !item.explicit && item.value != "Unknown" && item.label != "Executable reference" {
+                            Text(preset.default_snapshot?.isEmpty != false ? "Current local default" : "Captured default").font(.caption2).foregroundStyle(.secondary)
                         }
                     }.padding(12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

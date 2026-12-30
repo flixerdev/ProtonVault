@@ -32,4 +32,64 @@ final class PresetSummaryTests: XCTestCase {
         let auto = PresetSummary("%command%", defaults: ["CX_GRAPHICS_BACKEND": "auto"])
         XCTAssertEqual(auto.graphics.first { $0.label == "Backend" }?.value, "Automatic")
     }
+
+    private let installed = ["notproton-fex-41531": [
+        "CX_X86_EMULATOR": "auto", "CX_GRAPHICS_BACKEND": "dxmt",
+        "D3DM_ENABLE_METALFX": "0", "WINEMSYNC": "1",
+        "MTL_HUD_ENABLED": "0", "NOTPROTON_RETINA": "0"
+    ]]
+
+    private func origins() -> Preset {
+        Preset(appid: "582160", game_name: "Origins", name: "Balanced",
+               launch_options: "NOTPROTON_PROTONVAULT=1 %command%",
+               compat_tool: "notproton-fex-41428", executable_name: "")
+    }
+
+    func testMissingRunnerUsesLabeledReferenceForAllSixTiles() {
+        let preset = origins()
+        let summary = PresetSummary(preset, installed: installed)
+        XCTAssertEqual(summary.referenceTool, "notproton-fex-41531")
+        XCTAssertEqual(summary.cardSettings.map(\.value),
+                       ["Automatic", "DXMT", "Disabled", "Enabled", "Disabled", "Disabled"])
+        XCTAssertTrue(summary.cardSettings.allSatisfy { $0.reference })
+        XCTAssertNil(preset.default_snapshot)
+        XCTAssertEqual(preset.compat_tool, "notproton-fex-41428")
+        XCTAssertTrue(CommunityConfiguration.capture(preset).settings.isEmpty)
+    }
+
+    func testExplicitAndCapturedValuesWinOverReference() {
+        var preset = origins()
+        preset.launch_options = "CX_GRAPHICS_BACKEND=d3dmetal %command%"
+        preset.default_snapshot = ["WINEMSYNC": "0"]
+        let summary = PresetSummary(preset, installed: installed)
+        XCTAssertEqual(summary.graphics[0].value, "D3DMetal")
+        XCTAssertFalse(summary.graphics[0].reference)
+        XCTAssertEqual(summary.graphics[3].value, "Disabled")
+        XCTAssertFalse(summary.graphics[3].reference)
+        XCTAssertTrue(summary.graphics[1].reference)
+    }
+
+    func testAmbiguousAndDifferentRunnerFamiliesDoNotSupplyDefaults() {
+        var runners = installed
+        runners["notproton-fex-41532"] = installed.values.first
+        XCTAssertNil(PresetSummary(origins(), installed: runners).referenceTool)
+        var preset = origins()
+        preset.compat_tool = "notproton-fex-rosetta-41428"
+        XCTAssertNil(PresetSummary(preset, installed: installed).referenceTool)
+        preset.compat_tool = ""
+        XCTAssertNil(PresetSummary(preset, installed: installed).referenceTool)
+    }
+
+    func testEmptySnapshotRecoversExactInstalledDefaults() {
+        var preset = origins()
+        preset.compat_tool = "notproton-fex-41531"
+        preset.default_snapshot = [:]
+        let summary = PresetSummary(preset, installed: installed)
+        XCTAssertNil(summary.referenceTool)
+        XCTAssertEqual(summary.graphics[0].value, "DXMT")
+        XCTAssertFalse(summary.graphics[0].reference)
+        var current = preset
+        current.default_snapshot = installed[preset.compat_tool]
+        XCTAssertTrue(preset.matchesDefaults(of: current))
+    }
 }

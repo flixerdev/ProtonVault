@@ -12,6 +12,7 @@ MASTER="$PWD/.build/ProtonVault-1024.png"
 rm -rf "$APP" "$ICONSET"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$ICONSET"
 cp "$BIN" "$APP/Contents/MacOS/ProtonVault"
+ditto "$(dirname "$BIN")/ProtonVault_ProtonVault.bundle" "$APP/Contents/Resources/ProtonVault_ProtonVault.bundle"
 cp ../LICENSE "$APP/Contents/Resources/LICENSE.txt"
 cp ../COPYRIGHT "$APP/Contents/Resources/COPYRIGHT.txt"
 
@@ -51,8 +52,8 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
 <key>CFBundleDisplayName</key><string>ProtonVault</string>
 <key>CFBundleIconFile</key><string>ProtonVault.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.0.0</string>
-<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleShortVersionString</key><string>2.1.0</string>
+<key>CFBundleVersion</key><string>7</string>
 <key>LSMultipleInstancesProhibited</key><true/>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>

@@ -3,6 +3,7 @@ import AppKit
 
 struct Editor: View {
     @State var preset: Preset
+    var communityImport = false
     let save: (Preset) -> Void
     let cancel: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -18,7 +19,17 @@ struct Editor: View {
     private var runner: EditorRunner? { runners.first { $0.id == preset.compat_tool } }
     private var backend: String { parser?.value("CX_GRAPHICS_BACKEND") ?? defaults["CX_GRAPHICS_BACKEND"] ?? "auto" }
     private var visualAvailable: Bool { parser != nil && runner != nil }
+    private var missingImportChoices: [String] {
+        guard communityImport else { return [] }
+        guard let runner else { return ["Compatibility runner"] }
+        var missing: [String] = []
+        if parser?.value("CX_GRAPHICS_BACKEND") == nil || (backend == "d3dmetal" && !runner.metal) { missing.append("Graphics backend") }
+        if runner.arm && parser?.value("CX_X86_EMULATOR") == nil { missing.append("CPU emulator") }
+        if runner.metal && backend == "d3dmetal" && !["0","1"].contains(parser?.value("D3DM_ENABLE_METALFX") ?? "") { missing.append("DLSS → MetalFX (On or Off)") }
+        return missing
+    }
     private var canSave: Bool {
+        missingImportChoices.isEmpty &&
         !preset.name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty &&
         !preset.executable_name.contains("/") && !preset.executable_name.contains("\\")
     }
@@ -31,6 +42,7 @@ struct Editor: View {
                     if section != "Advanced" && !visualAvailable {
                         notice("Visual controls unavailable", runner == nil ? "Select an installed NotProton runner to configure its supported settings." : "This launch string contains a custom command or shell syntax. Use Advanced to edit it without losing arguments.")
                     }
+                    if communityImport && !missingImportChoices.isEmpty { notice("Complete required choices", missingImportChoices.joined(separator: " · ")) }
                     if section == "Essentials" { essentials }
                     else if section == "Display & input" { display }
                     else { advanced }
@@ -57,7 +69,7 @@ struct Editor: View {
             HStack(spacing: 14) {
                 GameArt(game: Game(id:preset.appid,name:preset.game_name),size:52)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Edit preset").font(.title2.bold())
+                    Text(communityImport ? "Import preset" : "Edit preset").font(.title2.bold())
                     Text(preset.game_name).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -161,7 +173,7 @@ struct Editor: View {
                 Text("Save current runner defaults with this preset.").font(.callout).foregroundStyle(.secondary)
                 Button("Capture current local defaults") {
                     preset.default_snapshot = PresetSummary.localDefaults(preset.compat_tool); refreshDefaults()
-                }.buttonStyle(VaultActionStyle())
+                }.buttonStyle(VaultActionStyle()).disabled(runner == nil)
                 PresetSummaryView(preset:preset)
             }
         }
@@ -183,13 +195,16 @@ struct Editor: View {
                 Button("Cancel",action:cancel).buttonStyle(VaultActionStyle()).keyboardShortcut(.cancelAction)
                 Button("Save preset") {
                     var result = preset
-                    if result.default_snapshot == nil, runner != nil { result.default_snapshot = defaults }
+                    if result.default_snapshot?.isEmpty != false, runner != nil, !defaults.isEmpty { result.default_snapshot = defaults }
                     save(result)
                 }.buttonStyle(VaultActionStyle(primary:true)).keyboardShortcut(.defaultAction).disabled(!canSave)
             }
         }.padding(20)
     }
-    private func refreshDefaults() { defaults = preset.default_snapshot ?? PresetSummary.localDefaults(preset.compat_tool) }
+    private func refreshDefaults() {
+        if let snapshot = preset.default_snapshot, !snapshot.isEmpty { defaults = snapshot }
+        else { defaults = runner?.defaults ?? [:] }
+    }
     private func update(_ key:String,_ value:String?) {
         guard visualAvailable, let parser else { return }
         preset.launch_options = parser.updating(key,to:value)
@@ -219,7 +234,7 @@ struct Editor: View {
         let effective = raw ?? defaults[key]
         let on = inverted ? "0" : "1"
         let off = inverted ? "1" : "0"
-        let status = effective == on ? "Enabled" : effective == off ? "Disabled" : "Unknown"
+        let status = effective == on ? "Enabled" : effective == off ? "Disabled" : "Not captured"
         let accent: Color = raw == nil ? .accentColor : status == "Enabled" ? .green : status == "Disabled" ? .secondary : .orange
         return HStack(spacing:12) {
             RoundedRectangle(cornerRadius:2).fill(accent).frame(width:3,height:34)

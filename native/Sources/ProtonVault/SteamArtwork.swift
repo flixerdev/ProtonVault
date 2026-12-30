@@ -143,6 +143,70 @@ enum SteamArtwork {
         return CGSize(width: w * scale, height: h * scale)
     }
 
+    // Public Steam metadata resolves modern hash-based artwork paths.
+    // No account credentials or local Steam data are sent.
+    static func remoteImage(appid: String, kind: Kind) async -> NSImage? {
+        guard let id = UInt32(appid), id > 0, String(id) == appid else { return nil }
+        if let cached = cached(appid: appid, kind: kind) { return cached }
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 8
+        config.timeoutIntervalForResource = 15
+        config.httpShouldSetCookies = false
+        let session = URLSession(configuration: config)
+        defer { session.finishTasksAndInvalidate() }
+        let input: [String: Any] = ["ids": [["appid": id]], "context": ["language": "english"], "data_request": ["include_assets": true]]
+        var urls: [URL] = []
+        if let json = try? JSONSerialization.data(withJSONObject: input),
+           let query = String(data: json, encoding: .utf8) {
+            var endpoint = URLComponents(string: "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/")!
+            endpoint.queryItems = [URLQueryItem(name: "input_json", value: query)]
+            if let url = endpoint.url, let (data, response) = try? await session.data(from: url),
+               (response as? HTTPURLResponse)?.statusCode == 200,
+               let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+               let payload = root["response"] as? [String: Any],
+               let items = payload["store_items"] as? [[String: Any]],
+               let assets = items.first?["assets"] as? [String: Any] {
+                let keys = kind == .logo ? ["library_logo", "logo"] : kind == .hero ? ["library_hero", "main_capsule", "header"] : ["library_capsule", "header", "main_capsule"]
+                for key in keys {
+                    guard let path = assets[key] as? String,
+                          path.range(of: #"^([a-fA-F0-9]{40,64}/)?[a-zA-Z0-9_]+[.](jpg|png)$"#, options: .regularExpression) != nil,
+                          let url = URL(string: "https://shared.steamstatic.com/store_item_assets/steam/apps/\(appid)/\(path)") else { continue }
+                    urls.append(url)
+                }
+            }
+        }
+        let names = kind == .logo ? ["logo.png", "library_logo.png"] : kind == .hero ? ["library_hero.jpg", "header.jpg"] : ["library_600x900.jpg", "header.jpg"]
+        for name in names {
+            if let url = URL(string: "https://shared.steamstatic.com/store_item_assets/steam/apps/\(appid)/\(name)"), !urls.contains(url) { urls.append(url) }
+        }
+        for url in urls {
+            guard !Task.isCancelled else { return nil }
+            guard let (data, response) = try? await session.data(from: url),
+                  (response as? HTTPURLResponse)?.statusCode == 200,
+                  response.mimeType?.hasPrefix("image/") == true, data.count <= 12 * 1024 * 1024,
+                  let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: kind == .logo ? 1024 : kind == .hero ? 1920 : 320
+                  ] as CFDictionary) else { continue }
+            if kind == .logo {
+                let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+                defer { try? FileManager.default.removeItem(at: temporary) }
+                if (try? data.write(to: temporary)) != nil, let logo = decodedLogo(temporary) {
+                    return logo
+                }
+                continue
+            }
+            let rep = NSBitmapImageRep(cgImage: cg)
+            let image = NSImage(size: rep.size)
+            image.addRepresentation(rep)
+            imageCache.setObject(image, forKey: (appid + ":" + String(describing: kind)) as NSString, cost: cg.width * cg.height * 4)
+            return image
+        }
+        return nil
+    }
+
     static func cached(appid: String, kind: Kind) -> NSImage? {
         imageCache.object(forKey: (appid + ":" + String(describing: kind)) as NSString)
     }
@@ -168,21 +232,25 @@ struct AsyncSteamArt<Placeholder: View>: View {
     let kind: SteamArtwork.Kind
     @ViewBuilder let placeholder: () -> Placeholder
     @State private var loaded: NSImage?
+    @State private var loadedKey: String?
+    private var artKey: String { appid + ":" + String(describing: kind) }
     var body: some View {
         GeometryReader { proxy in
-            if let image = loaded ?? SteamArtwork.cached(appid: appid, kind: kind) {
+            if let image = (loadedKey == artKey ? loaded : nil) ?? SteamArtwork.cached(appid: appid, kind: kind) {
                 Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
                     .frame(width: proxy.size.width, height: proxy.size.height).clipped()
             } else {
                 placeholder().frame(width: proxy.size.width, height: proxy.size.height)
             }
         }.task(id: appid + ":" + String(describing: kind)) {
-            if let cached = SteamArtwork.cached(appid: appid, kind: kind) { loaded = cached; return }
+            if let cached = SteamArtwork.cached(appid: appid, kind: kind) { loaded = cached; loadedKey = artKey; return }
             let image = await withCheckedContinuation { continuation in
                 artworkWorker.async { continuation.resume(returning: SteamArtwork.image(appid: appid, kind: kind)) }
             }
             guard !Task.isCancelled else { return }
-            loaded = image
+            if let image { loaded = image } else { loaded = await SteamArtwork.remoteImage(appid: appid, kind: kind) }
+            guard !Task.isCancelled else { return }
+            loadedKey = artKey
         }
     }
 }
@@ -224,7 +292,9 @@ struct SteamGameTitle: View {
                 artworkWorker.async { continuation.resume(returning: SteamArtwork.image(appid: id, kind: .logo)) }
             }
             guard !Task.isCancelled else { return }
-            loaded = image
+            let resolved = if let image { image } else { await SteamArtwork.remoteImage(appid: id, kind: .logo) }
+            guard !Task.isCancelled else { return }
+            loaded = resolved
             loadedID = id
         }
     }

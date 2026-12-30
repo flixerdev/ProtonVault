@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct CommunityDemoPost: Identifiable, Decodable {
-    enum CodingKeys: String, CodingKey { case id, appid, game, title, author, chip, memory, backend, resolution, fps, note, likes, downloads, customFix, configuration }
+    enum CodingKeys: String, CodingKey { case id, appid, game, title, author, chip, memory, backend, resolution, fps, note, likes, downloads, views, saves, saved, customFix, configuration }
     let id: String
     let appid: String
     let game: String
@@ -15,6 +15,9 @@ struct CommunityDemoPost: Identifiable, Decodable {
     let note: String
     let likes: Int
     let downloads: Int
+    var views: Int? = nil
+    var saves: Int? = nil
+    var saved: Bool? = nil
     var customFix: CommunityFix? = nil
     var configuration: CommunityConfiguration? = nil
     var fix: CommunityFix? { customFix }
@@ -46,7 +49,8 @@ struct CommunityDemoView: View {
     private let tabs = ["Discover", "Trending", "Latest", "Fixes & Mods", "Saved"]
     @State private var chip = "All chips"
     @State private var backend = "All backends"
-    @AppStorage("ProtonVault.communityDemoFavorites") private var favorites = ""
+    @State private var activityPending = Set<String>()
+    @State private var activityRevision = 0
     @State private var route = CommunityRoute.feed
     @ObservedObject var account: CommunityAccount
     let games: [Game]
@@ -62,13 +66,19 @@ struct CommunityDemoView: View {
             (chip == "All chips" || p.chip == chip) &&
             (backend == "All backends" || p.backend.contains(backend)) &&
             (tab != "Fixes & Mods" || p.fix != nil) &&
-            (tab != "Saved" || WorkspaceState.favorites(favorites).contains(p.id)) &&
+            (tab != "Saved" || p.saved == true) &&
             (search.isEmpty || [p.game,p.title,p.author,p.chip,p.backend,p.note].joined(separator:" ").localizedCaseInsensitiveContains(search))
         }
         if tab == "Trending" { return list.sorted { $0.likes > $1.likes } }
         if tab == "Latest" { return list }
         return list
     }
+    @State private var communityViewport: CGFloat = 0
+    @State private var externalGame: MGGame?
+    @State private var externalReportID: String?
+    @State private var externalSaved: [CommunityAccount.SavedReference] = []
+    @State private var savedError = false
+    @State private var savedGames: [String: MGGame] = [:]
     @State private var loadingFeed = false
     @State private var feedGeneration = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -79,30 +89,40 @@ struct CommunityDemoView: View {
             else { CommunityWelcome(account: account) }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: account.signedIn)
-        .task(id: account.signedIn) { await refreshOnline() }
+        .task(id: account.signedIn) { await refreshOnline(); await refreshSaved() }
+        .task(id: tab) { if tab == "Saved" { await refreshSaved() } }
+
     }
 
     private var feed: some View {
-        VStack(spacing:0) {
-            switch draft == nil ? route : .create {
-            case .feed:
+        ZStack {
+            VStack(spacing: 0) {
                 feedHeader
+                if !onlineError.isEmpty {
+                    HStack {
+                        Label(onlineError, systemImage: "exclamationmark.circle")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button { onlineError = "" } label: { Image(systemName: "xmark") }
+                            .buttonStyle(.plain).accessibilityLabel("Dismiss error")
+                    }.padding(.horizontal, 16).padding(.vertical, 8)
+                }
                 Divider()
                 ScrollView {
                     VStack(alignment:.leading,spacing:16) {
                         filters
                         if loadingFeed && localPosts.isEmpty {
                             ProgressView("Loading Community Presets…").frame(maxWidth: .infinity).padding(40)
-                        } else if visible.isEmpty && onlineError.isEmpty {
+                        } else if tab != "Discover" && visible.isEmpty && onlineError.isEmpty && !(tab == "Saved" && !externalSaved.isEmpty) {
                             VStack(spacing:10) {
                                 Image(systemName: tab == "Saved" ? "bookmark" : "magnifyingglass")
                                     .font(.title).foregroundStyle(.secondary)
                                 Text(localPosts.isEmpty ? "No community configurations yet" :
-                                     tab == "Saved" && WorkspaceState.favorites(favorites).isEmpty ? "No saved presets yet" :
+                                     tab == "Saved" && !localPosts.contains(where: { $0.saved == true }) ? "No saved presets yet" :
                                      "No matching configurations").font(.headline)
                                 if localPosts.isEmpty {
                                     Button("Refresh") { Task { await refreshOnline() } }.buttonStyle(VaultActionStyle())
-                                } else if tab == "Saved" && WorkspaceState.favorites(favorites).isEmpty {
+                                } else if tab == "Saved" && !localPosts.contains(where: { $0.saved == true }) {
                                     Text("Use the bookmark button on a preset to save it here.").foregroundStyle(.secondary)
                                 } else {
                                     Button("Reset filters") { resetFilters() }.buttonStyle(VaultActionStyle())
@@ -113,8 +133,51 @@ struct CommunityDemoView: View {
                                 ForEach(visible) { post in card(post) }
                             }
                         }
+                        if tab == "Saved" {
+                            if savedError { Text("External bookmarks unavailable").foregroundStyle(.secondary) }
+                            ForEach(externalSaved) { reference in
+                                HStack {
+                                    AsyncSteamArt(appid:reference.gameId ?? "",kind:.hero) {
+                                        Image(systemName:"gamecontroller").foregroundStyle(.secondary)
+                                    }.frame(width:110,height:62).clipped().clipShape(RoundedRectangle(cornerRadius:8))
+                                    VStack(alignment:.leading,spacing:4) {
+                                        Text(savedGames[reference.gameId ?? ""]?.name ?? "Saved game report").font(.headline)
+                                        Label("MacGamingDB · Saved preset",systemImage:"bookmark.fill").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Button("Open report") {
+                                        Task {
+                                            do {
+                                                guard let gameId = reference.gameId else { return }
+                                                let detail: MGDetail = try await mgFetch("/catalog/online/" + gameId,interactive:true)
+                                                guard account.signedIn, detail.reviews.contains(where: { $0.id == reference.id }) else { savedError = true; return }
+                                                externalReportID = reference.id
+                                                externalGame = detail.game
+                                            } catch { savedError = true }
+                                        }
+                                    }.buttonStyle(VaultActionStyle())
+                                }.padding(12).background(VaultTheme.surface,in:RoundedRectangle(cornerRadius:12))
+                            }
+                        }
+                        if tab == "Discover" { MacGamingDBFeed(search: search, viewportHeight: communityViewport, active: externalGame == nil && draft == nil && route == .feed, openGame: { externalReportID = nil; externalGame = $0 }) }
                     }.padding(24).frame(maxWidth:1250,alignment:.leading)
-                }.floatingScrollbar().modifier(QuickPageAppearance())
+                }.coordinateSpace(name: "communityViewport")
+                .background(GeometryReader { proxy in
+                    Color.clear.onAppear { communityViewport = proxy.size.height }
+                        .onChange(of: proxy.size.height) { communityViewport = $0 }
+                })
+                .floatingScrollbar().modifier(QuickPageAppearance())
+            }
+            .opacity(externalGame == nil && draft == nil && route == .feed ? 1 : 0)
+            .allowsHitTesting(externalGame == nil && draft == nil && route == .feed)
+            .accessibilityHidden(externalGame != nil || draft != nil || route != .feed)
+            VStack(spacing:0) {
+            if let externalGame, draft == nil {
+                MacGamingDBDetail(game: externalGame, account: account, initialReportID: externalReportID, close: { self.externalGame = nil; self.externalReportID = nil; Task { await refreshSaved() } }, importPreset: importPreset).modifier(QuickPageAppearance())
+            } else {
+            switch draft == nil ? route : .create {
+            case .feed:
+                EmptyView()
             case .detail(let id):
                 if let post = localPosts.first(where: { $0.id == id }) {
                     detailPage(post).modifier(QuickPageAppearance())
@@ -144,15 +207,30 @@ struct CommunityDemoView: View {
                     }
                 }
             }
+            }
             if publishing { VaultLoadingView(title:"Publishing preset", message:"Please wait while ProtonVault saves your configuration.").padding() }
-            if !onlineError.isEmpty {
-                Label(onlineError, systemImage: "wifi.exclamationmark")
-                    .font(.callout).foregroundStyle(.secondary).padding()
+
             }
         }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
         .disabled(account.phase == .signingOut)
     }
 
+    private func refreshSaved() async {
+        guard account.signedIn else { externalSaved = []; savedGames = [:]; return }
+        do {
+            let refs = try await account.savedReferences()
+            guard account.signedIn, !Task.isCancelled else { return }
+            externalSaved = refs.filter { $0.source == "macgamingdb" }
+            savedError = false
+            for gameId in Set(externalSaved.compactMap(\.gameId)).sorted() where savedGames[gameId] == nil {
+                guard account.signedIn, !Task.isCancelled else { return }
+                if let detail: MGDetail = try? await mgFetch("/catalog/online/" + gameId) {
+                    guard account.signedIn, !Task.isCancelled else { return }
+                    savedGames[gameId] = detail.game
+                }
+            }
+        } catch { if !Task.isCancelled { savedError = true } }
+    }
     private func refreshOnline() async {
         guard account.signedIn else {
             feedGeneration += 1
@@ -207,7 +285,7 @@ struct CommunityDemoView: View {
                 ForEach(["All backends","DXMT","D3DMetal","DXVK","Other"],id:\.self) { Text($0).tag($0) }
             }.frame(maxWidth:210).controlSize(.large)
             Spacer()
-            Text(visible.count == 1 ? "1 configuration" : "\(visible.count) configurations")
+            Text(tab == "Discover" ? "" : (visible.count == 1 ? "1 configuration" : "\(visible.count) configurations"))
                 .font(.caption).monospacedDigit().foregroundStyle(.secondary)
         }
     }
@@ -256,7 +334,7 @@ struct CommunityDemoView: View {
                 HStack(alignment:.top) {
                     Text(p.title).font(.headline).lineLimit(2)
                     Spacer(minLength:4)
-                    Text(p.fps + " FPS").font(.caption.weight(.semibold)).foregroundStyle(.green).fixedSize()
+                    Text(p.fps + " FPS").font(.caption.weight(.semibold)).foregroundStyle(FPSDisplay.color(Double(p.fps))).fixedSize()
                 }
                 Label(p.author,systemImage:"person.crop.circle.fill").font(.caption).foregroundStyle(.secondary)
                 HStack(spacing:5) {
@@ -290,31 +368,50 @@ struct CommunityDemoView: View {
          .overlay(RoundedRectangle(cornerRadius:12).strokeBorder(VaultTheme.stroke).allowsHitTesting(false))
     }
     private func socialActions(_ p: CommunityDemoPost) -> some View {
-        let saved = WorkspaceState.favorites(favorites).contains(p.id)
+        let saved = p.saved == true
         return HStack(spacing: 8) {
             if p.likes > 0 {
                 Label(String(p.likes), systemImage: "heart").foregroundStyle(.secondary)
                     .accessibilityLabel("\(p.likes) likes")
             }
-            if p.downloads > 0 {
+            if p.views != nil { Label(String(p.views ?? 0), systemImage: "eye").foregroundStyle(.secondary) }
+            if p.views != nil || p.downloads > 0 {
                 Label(String(p.downloads), systemImage: "arrow.down.circle").foregroundStyle(.secondary)
                     .accessibilityLabel("\(p.downloads) downloads")
             }
-            Button { favorites = WorkspaceState.toggle(p.id,in:favorites) } label: {
+            Button { recordActivity(p, kind: "bookmark", enabled: !saved) } label: {
+                HStack(spacing:4) {
                 Image(systemName: saved ? "bookmark.fill" : "bookmark")
                     .foregroundStyle(saved ? Color.accentColor : Color.primary)
                     .scaleEffect(saved && !reduceMotion ? 1.12 : 1)
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: saved)
-                    .frame(width:38,height:38)
-                    .background(Color.primary.opacity(0.06),in:RoundedRectangle(cornerRadius:8))
+                    .frame(minWidth:18,minHeight:26)
                     .contentShape(Rectangle())
-            }.buttonStyle(.plain)
-                .help(saved ? "Remove from Saved" : "Save locally")
+                if let count = p.saves { Text(String(count)).foregroundStyle(.secondary) }
+                }
+            }.buttonStyle(.plain).disabled(p.saved == nil || activityPending.contains(p.id))
+                .help(saved ? "Remove from Saved" : "Save to account")
                 .accessibilityLabel(saved ? "Remove from Saved" : "Bookmark preset")
         }.font(.system(size:14,weight:.medium)).fixedSize()
     }
+    private func recordActivity(_ p: CommunityDemoPost, kind: String, enabled: Bool) {
+        guard p.saved != nil, activityPending.insert(p.id).inserted else { return }
+        let generation = feedGeneration
+        Task {
+            defer { activityPending.remove(p.id) }
+            do {
+                try await account.communityActivity(id:p.id, kind:kind, enabled:enabled)
+                activityRevision += 1
+                let revision = activityRevision
+                let posts = try await account.communityPosts()
+                if revision == activityRevision && generation == feedGeneration && account.signedIn { localPosts = posts; onlineError = "" }
+            } catch {
+                if generation == feedGeneration { onlineError = "Could not synchronize preset activity. Try again." }
+            }
+        }
+    }
     private func viewButton(_ p: CommunityDemoPost) -> some View {
-        Button("View preset") { route = .detail(p.id) }
+        Button("View preset") { route = .detail(p.id); recordActivity(p, kind: "view", enabled: true) }
             .buttonStyle(VaultActionStyle(primary: true)).fixedSize()
     }
     private func tag(_ s:String) -> some View {

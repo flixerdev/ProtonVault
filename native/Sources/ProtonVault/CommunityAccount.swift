@@ -102,8 +102,10 @@ import AppKit
             avatarURL = url
         }
     }
-    private func request(_ path:String, method:String = "GET", body:[String:Any]? = nil, bearer:String? = nil) async throws -> (Int,Data) {
-        var req = URLRequest(url:origin.appendingPathComponent(path))
+    private func request(_ path:String, method:String = "GET", body:[String:Any]? = nil, bearer:String? = nil, query:[URLQueryItem] = []) async throws -> (Int,Data) {
+        var components = URLComponents(url:origin.appendingPathComponent(path),resolvingAgainstBaseURL:false)!
+        if !query.isEmpty { components.queryItems = query }
+        var req = URLRequest(url:components.url!)
         req.httpMethod = method
         req.timeoutInterval = 20
         if let body { req.httpBody = try JSONSerialization.data(withJSONObject:body); req.setValue("application/json",forHTTPHeaderField:"Content-Type") }
@@ -116,10 +118,34 @@ import AppKit
         }
         return result
     }
+    func communityActivity(id: String, kind: String, enabled: Bool, source: String = "protonvault", gameId: String? = nil) async throws {
+        guard let token else { throw URLError(.userAuthenticationRequired) }
+        var body:[String:Any] = ["source":source,"id":id,"kind":kind,"enabled":enabled]
+        if let gameId { body["gameId"] = gameId }
+        let (status,_) = try await request("community/activity",method:"POST",body:body,bearer:token)
+        guard status == 200, self.token == token else { throw URLError(.badServerResponse) }
+    }
+    struct SavedReference: Decodable, Identifiable {
+        let source:String; let id:String; let gameId:String?
+    }
+    func savedReferences() async throws -> [SavedReference] {
+        guard let token else { throw URLError(.userAuthenticationRequired) }
+        let (status,data) = try await request("community/saved",bearer:token)
+        guard status == 200, self.token == token else { throw URLError(.badServerResponse) }
+        struct Response: Decodable { let presets:[SavedReference] }
+        return try JSONDecoder().decode(Response.self,from:data).presets
+    }
+    struct ActivityStats: Decodable { let views, downloads, saves: Int; let saved: Bool }
+    func activityStats(id:String, source:String) async throws -> ActivityStats {
+        guard let token else { throw URLError(.userAuthenticationRequired) }
+        let (status,data) = try await request("community/activity",bearer:token,query:[URLQueryItem(name:"source",value:source),URLQueryItem(name:"id",value:id)])
+        guard status == 200, self.token == token else { throw URLError(.badServerResponse) }
+        return try JSONDecoder().decode(ActivityStats.self,from:data)
+    }
     func communityPosts() async throws -> [CommunityDemoPost] {
         guard let token else { throw URLError(.userAuthenticationRequired) }
         let (status,data) = try await request("community/presets",bearer:token)
-        guard status == 200 else { throw URLError(.badServerResponse) }
+        guard status == 200, self.token == token else { throw URLError(.badServerResponse) }
         struct Feed: Decodable { let posts: [CommunityDemoPost] }
         return try JSONDecoder().decode(Feed.self,from:data).posts
     }

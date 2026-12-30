@@ -97,7 +97,7 @@ enum ApplyToolState: Equatable {
 
 extension Preset {
     func matchesDefaults(of current: Preset) -> Bool {
-        guard let saved = default_snapshot else { return true }
+        guard let saved = default_snapshot, !saved.isEmpty else { return true }
         let actual = current.default_snapshot ?? [:]
         let explicit = PresetSummary(launch_options).values
         return Set(saved.keys).union(actual.keys).allSatisfy { key in

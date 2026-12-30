@@ -3,6 +3,7 @@ import SwiftUI
 struct VaultLoadingView: View {
     var title: String
     var message: String
+    var compact = false
     var cancel: (() -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -57,10 +58,10 @@ struct VaultLoadingView: View {
                         }
                     }
                 }
-            }.frame(width:132,height:132).accessibilityHidden(true)
-            Text(title).font(.title2.weight(.semibold))
-            Text(message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
+            }.frame(width:compact ? 36 : 132,height:compact ? 36 : 132).accessibilityHidden(true)
+            Text(title).font(compact ? .caption.weight(.semibold) : .title2.weight(.semibold))
+            if !compact { Text(message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true) }
             if let cancel { Button("Cancel", action:cancel).buttonStyle(VaultActionStyle()) }
-        }.padding(32).frame(maxWidth:440)
+        }.padding(compact ? 6 : 32).frame(maxWidth:440)
     }
 }

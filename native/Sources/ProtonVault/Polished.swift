@@ -17,6 +17,9 @@ struct PolishedVaultView: View {
     @AppStorage("ProtonVault.appearance") private var appearance = "system"
     @StateObject private var communityAccount = CommunityAccount()
     @AppStorage("ProtonVault.setupCompleted.v1") private var setupCompleted = false
+    @State private var sidebarLimit = 12
+    @State private var sidebarLoading = false
+    @State private var sidebarViewport: CGFloat = 0
     @State private var integrationLibrary: [Game] = []
     @State private var integrationSearch = ""
     @State private var integrationFilter = "All"
@@ -87,6 +90,8 @@ struct PolishedVaultView: View {
 
     @State private var noteDraft = ""
     @State private var editing: Preset?
+    @State private var importedPost: CommunityDemoPost?
+    @State private var importedID: UUID?
     @State private var applying: Preset?
     @State private var deleting: Preset?
     @State private var showApply = false
@@ -100,6 +105,7 @@ struct PolishedVaultView: View {
     @State private var showUpdate = false
     @State private var liveError: String?
     @State private var liveFromDisk = false
+    @State private var runnerDefaults: [String: [String: String]] = [:]
     @State private var liveTask: Task<Void, Never>?
     @State private var liveLoading = false
     @State private var observedSteamRunning = Vault.steamRunning
@@ -199,12 +205,44 @@ struct PolishedVaultView: View {
                         }
                         sidebarSection("LIBRARY · \(library.count)", expanded: $libraryExpanded)
                         if libraryExpanded || !filter.isEmpty {
-                            ForEach(filteredLibrary) { game in
+                            ForEach(Array(filteredLibrary.prefix(sidebarLimit))) { game in
                                 navRow(game.name, symbol: "gamecontroller", id: game.id, game: game)
                                     .contextMenu { gameQuickActions(game) }
                             }
+                            if filteredLibrary.count > sidebarLimit {
+                                Group {
+                                    if sidebarLoading {
+                                        VaultLoadingView(title: "Loading games", message: "", compact: true)
+                                    } else {
+                                        Color.clear.frame(height: 8)
+                                    }
+                                }.frame(maxWidth: .infinity)
+                                .background(GeometryReader { proxy in
+                                    Color.clear.preference(key: SidebarEndPreference.self, value: proxy.frame(in: .named("sidebarViewport")).minY)
+                                })
+                                .task(id: sidebarLoading) {
+                                    guard sidebarLoading else { return }
+                                    do {
+                                        try await Task.sleep(for: .milliseconds(650))
+                                        try Task.checkCancellation()
+                                        sidebarLimit += 12
+                                    } catch {}
+                                    sidebarLoading = false
+                                }
+                            }
                         }
                     }.padding(.horizontal, 12).floatingScrollbar()
+                    .onChange(of: filter) { _ in sidebarLimit = 12; sidebarLoading = false }
+                }
+                .coordinateSpace(name: "sidebarViewport")
+                .background(GeometryReader { proxy in
+                    Color.clear.onAppear { sidebarViewport = proxy.size.height }
+                        .onChange(of: proxy.size.height) { sidebarViewport = $0 }
+                })
+                .onPreferenceChange(SidebarEndPreference.self) { y in
+                    if sidebarViewport > 0 && y >= 0 && y <= sidebarViewport - 8 && !sidebarLoading && filteredLibrary.count > sidebarLimit {
+                        sidebarLoading = true
+                    }
                 }
                 Divider()
                 navRow(WorkspaceDestination.settings.title, symbol: WorkspaceDestination.settings.icon, id: WorkspaceDestination.settings.rawValue)
@@ -332,6 +370,7 @@ struct PolishedVaultView: View {
             // Let the new page render before reading Steam or the store cache.
             try? await Task.sleep(nanoseconds: 80_000_000)
             guard !Task.isCancelled else { return }
+            if selectedGame != nil { runnerDefaults = EditorRunner.installedDefaults() }
             reloadLive()
             reloadStore()
         }
@@ -347,7 +386,7 @@ struct PolishedVaultView: View {
             })
         }
         .sheet(item: $editing) { preset in
-            Editor(preset: preset) { changed in
+            Editor(preset: preset, communityImport: importedID == preset.id) { changed in
                 if presets.contains(where: { $0.id == changed.id }) {
                     pendingUpdate = changed
                     editing = nil
@@ -355,7 +394,7 @@ struct PolishedVaultView: View {
                 } else {
                     persistPreset(changed)
                 }
-            } cancel: { editing = nil }
+            } cancel: { editing = nil; importedPost = nil; importedID = nil }
             .overlay(alignment: .bottomTrailing) {
                 if !toastQueue.items.isEmpty {
                     VaultToastStack(items: toastQueue.items, dismiss: { id in
@@ -366,7 +405,11 @@ struct PolishedVaultView: View {
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in refreshSteamLifecycle() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in refreshSteamLifecycle() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refreshManagement(); reloadLive() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if selectedGame != nil { runnerDefaults = EditorRunner.installedDefaults() }
+            refreshManagement()
+            reloadLive()
+        }
         .onChange(of: account) { _ in refreshManagement() }
         .onChange(of: selection) { value in if value == "plugin" { refreshManagement() } }
         .confirmationDialog("Change marker for installed games?", isPresented: $showBulkManagement) {
@@ -997,7 +1040,10 @@ struct PolishedVaultView: View {
         attempt {
             let configuration = post.configuration ?? CommunityConfiguration.reported(post.backend)
             let installedTools = Set(EditorRunner.installed().map(\.id))
-            editing = try configuration.makePreset(appid: post.appid, game: post.game, title: post.title, installedTools: installedTools)
+            let value = try configuration.makePreset(appid: post.appid, game: post.game, title: post.title, installedTools: installedTools)
+            importedPost = post
+            importedID = value.id
+            editing = value
         }
     }
 
@@ -1195,7 +1241,7 @@ struct PolishedVaultView: View {
         let appearance = presetAppearance(state)
         let matches = state == .applied
         let expanded = expandedPresets.contains(preset.id)
-        let summary = PresetSummary(preset)
+        let summary = PresetSummary(preset, installed: runnerDefaults)
         let currentSummary = liveError == nil && live?.appid == preset.appid ? live.map { PresetSummary($0) } : nil
         let currentSettings = currentSummary.map { $0.cpu + $0.graphics } ?? []
         return VStack(alignment: .leading, spacing: 16) {
@@ -1224,15 +1270,19 @@ struct PolishedVaultView: View {
                             .foregroundStyle(VaultStyle.blue)
                     }
                     VaultTileGrid(minimum: 135) {
-                        ForEach([summary.cpu[0], summary.graphics[0], summary.graphics[2], summary.graphics[3], summary.graphics[1], summary.graphics[4]]) { item in
+                        ForEach(summary.cardSettings) { item in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(item.label).font(.caption).foregroundStyle(.secondary)
-                                Text(item.value).font(.callout.weight(.semibold))
+                                Text(item.displayValue).font(.callout.weight(.semibold))
                                     .foregroundStyle(item.color)
-                                if let current = currentSettings.first(where: { $0.label == item.label }), current.value != item.value {
-                                    Label((liveFromDisk ? "Saved: " : "Current: ") + current.value, systemImage: "arrow.triangle.swap")
+                                if item.reference {
+                                    Text("Runner reference").font(.caption2).foregroundStyle(.secondary)
+                                }
+                                if let current = currentSettings.first(where: { $0.label == item.label }),
+                                          current.value != "Unknown", item.value != "Unknown", current.value != item.value {
+                                    Label((liveFromDisk ? "Steam: " : "Current: ") + current.value, systemImage: "arrow.triangle.swap")
                                         .font(.caption2.weight(.medium))
-                                        .foregroundStyle(Color.orange)
+                                        .foregroundStyle(item.reference ? Color.secondary : Color.orange)
                                 }
                             }
                             .padding(12)
@@ -1259,7 +1309,7 @@ struct PolishedVaultView: View {
                     LabeledContent("Tool identifier", value: preset.compat_tool)
                         .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 }
-                PresetSummaryView(preset: preset)
+                PresetSummaryView(preset: preset, resolved: summary)
                 Divider()
                 Text("Raw launch options").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Text(preset.launch_options.isEmpty ? "No launch options" : preset.launch_options)
@@ -1274,7 +1324,7 @@ struct PolishedVaultView: View {
             }
             Divider()
             HStack(alignment: .center, spacing: 12) {
-                Text(appearance.detail)
+                Text(summary.referenceTool.map { "Saved runner unavailable. Reference values use \($0)." } ?? appearance.detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1300,6 +1350,9 @@ struct PolishedVaultView: View {
     }
 
     private func presetState(_ preset: Preset) -> ApplyToolState {
+        if PresetSummary.runnerFamily(preset.compat_tool) != nil, runnerDefaults[preset.compat_tool] == nil {
+            return .noRunner
+        }
         return ApplyToolState.resolve(account: !account.isEmpty, runner: preset.compat_tool, running: observedSteamRunning, loading: liveLoading && live == nil, failed: liveError != nil, current: live?.appid == preset.appid ? live?.compat_tool : nil, optionsMatch: live.map { PresetSummary.equivalentOptions($0.launch_options, preset.launch_options) } ?? false, defaultsMatch: live.map { preset.matchesDefaults(of: $0) } ?? false)
     }
 
@@ -1322,22 +1375,23 @@ struct PolishedVaultView: View {
         case .noAccount:
             return ("Select account", "person.crop.circle", .secondary, "Choose a Steam account to compare")
         case .noRunner:
-            return ("Choose runner", "square.stack.3d.up", .secondary, "No compatibility tool saved")
+            return ("Choose runner", "square.stack.3d.up", .secondary, "Select an installed compatibility tool in Edit.")
         }
     }
 
     private func presetActions(_ preset: Preset, state: ApplyToolState) -> some View {
         return HStack(spacing: 10) {
             Button {
-                if state == .optionsChanged && observedSteamRunning { copyOptions(preset) }
+                if state == .noRunner { editing = preset }
+                else if state == .optionsChanged && observedSteamRunning { copyOptions(preset) }
                 else if state == .defaultsChanged { expandedPresets.insert(preset.id) }
                 else { applyBaseline = live; applyAccount = account; applying = preset; showApply = true }
             } label: {
-                Label(state == .applied && liveFromDisk ? "Matches saved Steam settings" : (state == .ready || (state == .optionsChanged && !observedSteamRunning) ? "Apply Preset" : state.title), systemImage: state == .applied ? "checkmark.circle" : state == .optionsChanged ? "doc.on.doc" : state == .defaultsChanged ? "exclamationmark.triangle" : "play")
+                Label(state == .applied && liveFromDisk ? "Matches saved Steam settings" : (state == .ready || (state == .optionsChanged && !observedSteamRunning) ? "Apply Preset" : state.title), systemImage: state == .noRunner ? "pencil" : state == .applied ? "checkmark.circle" : state == .optionsChanged ? "doc.on.doc" : state == .defaultsChanged ? "exclamationmark.triangle" : "play")
             }
-            .buttonStyle(VaultActionStyle(primary: state == .ready || state == .optionsChanged || state == .defaultsChanged))
-            .disabled(state != .ready && state != .optionsChanged && state != .defaultsChanged)
-            .help(state == .optionsChanged && observedSteamRunning
+            .buttonStyle(VaultActionStyle(primary: state == .noRunner || state == .ready || state == .optionsChanged || state == .defaultsChanged))
+            .disabled(state != .noRunner && state != .ready && state != .optionsChanged && state != .defaultsChanged)
+            .help(state == .noRunner ? "Select an installed runner in Edit." : state == .optionsChanged && observedSteamRunning
                 ? "Copy the saved launch options to paste into Steam."
                 : account.isEmpty ? "Select a Steam account first" : "Quit Steam to apply the compatibility tool and launch options. Review both changes before confirming. Runner defaults are unchanged.")
             Menu {
@@ -1524,12 +1578,17 @@ struct PolishedVaultView: View {
             updated.append(changed)
             try Vault.save(updated)
             presets = updated
+            if importedID == changed.id, let post = importedPost, post.saved != nil || post.author == "MacGamingDB" {
+                Task { do { try await communityAccount.communityActivity(id:post.id,kind:"import",enabled:true,source:post.author == "MacGamingDB" ? "macgamingdb" : "protonvault",gameId:post.appid) } catch { notify("Preset saved locally, but the import counter could not synchronize.",title:"Community",kind:.success) } }
+            }
+            importedPost = nil; importedID = nil
             editing = nil
             recordActivity("Saved " + changed.name + " · " + changed.game_name)
             notify("Your configuration is saved locally.", title: "Preset saved", kind: .success)
         }
     }
     private func refresh() {
+        if selectedGame != nil { runnerDefaults = EditorRunner.installedDefaults() }
         SteamArtwork.invalidate()
         menuRoute.reload()
         games = Vault.games()
@@ -1595,4 +1654,9 @@ struct PolishedVaultView: View {
             notify("Your JSON file is ready to share.", title: "Preset exported", kind: .success)
         }
     }
+}
+
+private struct SidebarEndPreference: PreferenceKey {
+    static var defaultValue: CGFloat = .greatestFiniteMagnitude
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = min(value, nextValue()) }
 }
