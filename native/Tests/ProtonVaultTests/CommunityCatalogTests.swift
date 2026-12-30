@@ -2,6 +2,12 @@ import XCTest
 @testable import ProtonVault
 
 final class CommunityCatalogTests: XCTestCase {
+    func testSavedCountIncludesExternalBookmarks() {
+        XCTAssertEqual(CommunityDemoView.configurationLabel(posts: 0, external: 1), "1 configuration")
+        XCTAssertEqual(CommunityDemoView.configurationLabel(posts: 2, external: 1), "3 configurations")
+        XCTAssertEqual(CommunityDemoView.configurationLabel(posts: 0, external: 0), "0 configurations")
+    }
+
     func testAppIDAndStoreURL() {
         for input in ["220"," 220 ","https://store.steampowered.com/app/220/HalfLife_2/?l=english"] {
             XCTAssertEqual(SteamStore.catalogAppID(input),"220")

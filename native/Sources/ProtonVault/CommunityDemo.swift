@@ -79,6 +79,19 @@ struct CommunityDemoView: View {
     @State private var externalSaved: [CommunityAccount.SavedReference] = []
     @State private var savedError = false
     @State private var savedGames: [String: MGGame] = [:]
+    private var visibleBookmarks: [CommunityAccount.SavedReference] {
+        guard tab == "Saved" else { return [] }
+        return externalSaved.filter { search.isEmpty || bookmarkTitle($0).localizedCaseInsensitiveContains(search) }
+    }
+
+    private func bookmarkTitle(_ reference: CommunityAccount.SavedReference) -> String {
+        savedGames[reference.gameId ?? ""]?.name ?? "Saved game report"
+    }
+
+    static func configurationLabel(posts: Int, external: Int) -> String {
+        let count = posts + external
+        return count == 1 ? "1 configuration" : "\(count) configurations"
+    }
     @State private var loadingFeed = false
     @State private var feedGeneration = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -113,16 +126,16 @@ struct CommunityDemoView: View {
                         filters
                         if loadingFeed && localPosts.isEmpty {
                             ProgressView("Loading Community Presets…").frame(maxWidth: .infinity).padding(40)
-                        } else if tab != "Discover" && visible.isEmpty && onlineError.isEmpty && !(tab == "Saved" && !externalSaved.isEmpty) {
+                        } else if tab != "Discover" && visible.isEmpty && onlineError.isEmpty && visibleBookmarks.isEmpty {
                             VStack(spacing:10) {
                                 Image(systemName: tab == "Saved" ? "bookmark" : "magnifyingglass")
                                     .font(.title).foregroundStyle(.secondary)
-                                Text(localPosts.isEmpty ? "No community configurations yet" :
-                                     tab == "Saved" && !localPosts.contains(where: { $0.saved == true }) ? "No saved presets yet" :
+                                    Text(tab == "Saved" && externalSaved.isEmpty && !localPosts.contains(where: { $0.saved == true }) ? "No saved presets yet" :
+                                     localPosts.isEmpty && tab != "Saved" ? "No community configurations yet" :
                                      "No matching configurations").font(.headline)
-                                if localPosts.isEmpty {
+                                if localPosts.isEmpty && tab != "Saved" {
                                     Button("Refresh") { Task { await refreshOnline() } }.buttonStyle(VaultActionStyle())
-                                } else if tab == "Saved" && !localPosts.contains(where: { $0.saved == true }) {
+                                } else if tab == "Saved" && externalSaved.isEmpty && !localPosts.contains(where: { $0.saved == true }) {
                                     Text("Use the bookmark button on a preset to save it here.").foregroundStyle(.secondary)
                                 } else {
                                     Button("Reset filters") { resetFilters() }.buttonStyle(VaultActionStyle())
@@ -135,13 +148,13 @@ struct CommunityDemoView: View {
                         }
                         if tab == "Saved" {
                             if savedError { Text("External bookmarks unavailable").foregroundStyle(.secondary) }
-                            ForEach(externalSaved) { reference in
+                            ForEach(visibleBookmarks) { reference in
                                 HStack {
                                     AsyncSteamArt(appid:reference.gameId ?? "",kind:.hero) {
                                         Image(systemName:"gamecontroller").foregroundStyle(.secondary)
                                     }.frame(width:110,height:62).clipped().clipShape(RoundedRectangle(cornerRadius:8))
                                     VStack(alignment:.leading,spacing:4) {
-                                        Text(savedGames[reference.gameId ?? ""]?.name ?? "Saved game report").font(.headline)
+                                        Text(bookmarkTitle(reference)).font(.headline)
                                         Label("MacGamingDB · Saved preset",systemImage:"bookmark.fill").font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
@@ -285,7 +298,7 @@ struct CommunityDemoView: View {
                 ForEach(["All backends","DXMT","D3DMetal","DXVK","Other"],id:\.self) { Text($0).tag($0) }
             }.frame(maxWidth:210).controlSize(.large)
             Spacer()
-            Text(tab == "Discover" ? "" : (visible.count == 1 ? "1 configuration" : "\(visible.count) configurations"))
+            Text(tab == "Discover" ? "" : Self.configurationLabel(posts: visible.count, external: visibleBookmarks.count))
                 .font(.caption).monospacedDigit().foregroundStyle(.secondary)
         }
     }
