@@ -130,7 +130,7 @@ struct CommunityDemoView: View {
                             VStack(spacing:10) {
                                 Image(systemName: tab == "Saved" ? "bookmark" : "magnifyingglass")
                                     .font(.title).foregroundStyle(.secondary)
-                                    Text(tab == "Saved" && externalSaved.isEmpty && !localPosts.contains(where: { $0.saved == true }) ? "No saved presets yet" :
+                                Text(tab == "Saved" && externalSaved.isEmpty && !localPosts.contains(where: { $0.saved == true }) ? "No saved presets yet" :
                                      localPosts.isEmpty && tab != "Saved" ? "No community configurations yet" :
                                      "No matching configurations").font(.headline)
                                 if localPosts.isEmpty && tab != "Saved" {
@@ -253,6 +253,7 @@ struct CommunityDemoView: View {
             loadingFeed = false
             route = .feed
             resetFilters()
+            tab = "Discover"
             return
         }
         guard !loadingFeed else { return }
@@ -273,7 +274,7 @@ struct CommunityDemoView: View {
         }
     }
     private func resetFilters() {
-        search = ""; chip = "All chips"; backend = "All backends"; tab = "Discover"
+        search = ""; chip = "All chips"; backend = "All backends"
     }
     private var feedHeader: some View {
         VStack(alignment:.leading,spacing:10) {
